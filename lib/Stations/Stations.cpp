@@ -16,7 +16,7 @@ const Station STATIONS[STATION_COUNT_MAX] = {
     {"Melodia FM",            "http://playerservices.streamtheworld.com/api/livestream-redirect/MELODIA_FMAAC.aac"},
     {"Cadena 100",            "http://cadena100-streamers-mp3.flumotion.com/cope/cadena100.mp3"},
     {"Radio Galega Musica",   "https://crtvg-radiogalega-musica-hls.flumotion.cloud/playlist.m3u8"},
-    {"Radiolé",               "http://playerservices.streamtheworld.com/api/livestream-redirect/RADIOLE_AAC.aac"},
+    {"Radiolé",               "http://playerservices.streamtheworld.com/api/livestream-redirect/RADIOLE.mp3"},
     {"Radio Swiss Jazz",      "http://stream.srg-ssr.ch/m/rsj/mp3_128"},
     {"Radio Swiss Classic",   "http://stream.srg-ssr.ch/m/rsc_de/mp3_128"},
     {"FIP Radio France",      "http://icecast.radiofrance.fr/fip-midfi.mp3"},
