@@ -1,0 +1,11 @@
+.pio/
+.vscode/
+.pioenvs/
+.piolibdeps/
+__pycache__/
+node_modules/
+*.log
+
+# Credenciales privadas
+include/secrets.h
+secrets.h
