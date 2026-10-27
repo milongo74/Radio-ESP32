@@ -1,64 +1,75 @@
-# Radio por Internet DIY (Nest Mini Hack)
+# Radio por Internet DIY con ESP32-S3
 
-Radio streaming de sobremesa autónoma basada en ESP32-S3 N16R8 para una persona mayor.
-Cero mantenimiento: arranca en <4 s con la última emisora y volumen, interfaz 100% física
-(encoder + 2 botones) y OLED SH1106.
+Radio streaming de sobremesa autónoma y de cero mantenimiento basada en **ESP32-S3 N16R8** (16 MB Flash Quad, 8 MB PSRAM Octal), reutilizando el chasis y transductor de un **Google Nest Mini**.
 
-## Hardware
+Diseñada para un uso sencillo y directo: arranca en pocos segundos sintonizando la última emisora y volumen guardados, con interfaz de cruceta física de 5 direcciones, pantalla OLED con reloj, tiempo meteorológico y soporte para actualización inalámbrica (OTA).
 
-| Periférico | Módulo | Conexión |
+---
+
+## Hardware y Periféricos
+
+| Periférico | Módulo / Componente | Pines / Conexión |
 |---|---|---|
-| MCU | ESP32-S3-DevKitC-1 N16R8 (16 MB Flash / 8 MB PSRAM Octal) | USB-C 5V/2A |
-| Audio | MAX98357A I2S Clase D | BCLK=15, LRC=16, DIN=17 → cono transductor 4Ω del Nest Mini (`OUT+`/`OUT-`), GAIN al aire (9 dB) |
-| Pantalla | OLED SH1106 128x64 I2C | SDA=8, SCL=9 (pull-ups), addr 0x3C |
-| Volumen/Power | Encoder EC11 | A=4, B=5, SW=6 (pull-up interno) |
-| Dial | Pulsadores ◀/▶ | PREV=1, NEXT=2 (pull-up interno) |
-| Antena | FPC externa al conector IPEX/U.FL | aislada del amplificador |
-| Alimentación | USB-C 5V 2A + electrolítico 470-1000 µF en la línea de 5V del MAX98357A | |
+| **MCU** | ESP32-S3-DevKitC-1 N16R8 | USB nativo (USB Serial/JTAG) |
+| **Audio I2S** | MAX98357A Clase D (Mono) | `BCLK=4`, `LRC=5`, `DIN=6` → Cono 4Ω Nest Mini (`OUT+`/`OUT-`) |
+| **Pantalla** | OLED SH1106 1.3" 128x64 I2C | `SDA=8`, `SCL=9` (addr `0x3C`, librería U8g2) |
+| **Botonera** | Cruceta física 5 direcciones | `UP=10` (Vol+), `DOWN=11` (Vol−), `OK=12` (Power/Standby), `PREV=1`, `NEXT=2` |
+| **Chasis / Botonera** | Soporte impreso en 3D | Modelos STL y generador en `hardware/` |
+| **Alimentación** | USB-C 5V 2A | Alimentación compartida / desacoplo en la línea de 5V |
 
-## Emisoras preconfiguradas
+---
 
-| # | Nombre | URL |
-|---|---|---|
-| 1 | Europa FM Vigo | https://atres-live.europafm.com/live/delegaciones/efm/vigo/bitrate_1.m3u8 |
-| 2 | Onda Cero Vigo | http://atres-live.ondacero.es/delegaciones/oc/vigo/master.m3u8 |
-| 3 | SomaFM Groove Salad | http://ice1.somafm.com/groovesalad-128-mp3 |
-| 4 | WDR 3 | http://wdr-wdr3-live.icecast.wdr.de/wdr/wdr3/live/mp3/128/stream.mp3 |
-| 5 | Antenne Thüringen | http://stream.antennethueringen.de/live/aac-64/stream.antennethueringen.de/ |
-| 6 | EBU Haydn (test) | http://icecast.ebu.ch/haydn.mp3 |
+## Características Principales
 
-La lista es un array en `lib/Stations/Stations.cpp`. La emisora por defecto en el primer
-arranque es la #5 (Antenne Thüringen) por ser la más fiable para el bring-up.
+* **Audio Streaming Robusto**: Decodificación de streams MP3, AAC y FLAC mediante búferes optimizados en PSRAM Octal de 8 MB.
+* **Persistencia NVS**: Emisora y volumen se guardan en memoria flash no volátil tras 1 segundo de inactividad (protección de ciclos de escritura).
+* **Wi-Fi con Roaming Inteligente**: Escaneo automático de nodos del mismo SSID para conectarse siempre al BSSID con mejor señal RSSI y migración transparente.
+* **Reloj y Clima**: Sincronización horaria automática por **NTP** (hora peninsular con cambio estacional) y consulta periódica del tiempo a través de **Open-Meteo** (Vigo / Yecla).
+* **Actualización OTA**: Permite reprogramar el firmware de forma inalámbrica a través de la red local (puerto `3232`, hostname `radio-esp32`).
+* **Seguridad de Credenciales**: Las claves Wi-Fi se gestionan fuera del repositorio en `include/secrets.h` (aislado mediante `.gitignore`).
 
-## Estructura
+---
 
-```
-include/          config.h          → pines, constantes, credenciales WiFi
-src/              main.cpp          → orquestación
+## Estructura del Proyecto
+
+```text
+include/
+  config.h             → Pines, temporizaciones y configuración general
+  secrets.example.h    → Plantilla pública para credenciales Wi-Fi
+  secrets.h            → (Privado) Credenciales reales de red
+src/
+  main.cpp             → Punto de entrada
+  RadioApp.cpp / .h    → Bucle principal y orquestación de servicios
 lib/
-  Stations/        lista de emisoras {nombre, url}
-  AudioEngine/     wrapper de ESP32-audioI2S (I2S + PSRAM + estados)
-  DisplayManager/  U8g2 SH1106 (layout, barra de volumen, standby)
-  InputController/ EC11 + botones (interrupciones + debounce)
-  ConfigStorage/   Preferences/NVS (última emisora y volumen, escritura diferida)
+  AudioEngine/         → Wrapper de ESP32-audioI2S con gestión de búferes
+  DisplayManager/      → Control de pantalla OLED SH1106 con U8g2
+  InputController/     → Gestión de pulsadores, debounce y auto-repetición
+  ConfigStorage/       → Persistencia en Preferences / NVS
+  Stations/            → Lista de emisoras preconfiguradas
+  WeatherService/      → Cliente HTTP ligero y parseo JSON de Open-Meteo
+hardware/
+  generar_stl_botonera.py → Generador OpenSCAD del soporte
+  *.stl                   → Modelos 3D listos para impresión
 ```
 
-## Build y flash
+---
+
+## Compilación y Carga (PlatformIO)
 
 ```bash
-pio run                 # compila
-pio run -t upload       # flashea
-pio device monitor      # logs (115200)
+# 1. Configurar credenciales (si es la primera vez que se clona)
+cp include/secrets.example.h include/secrets.h
+# Editar include/secrets.h con tu SSID y contraseña WiFi
+
+# 2. Compilar
+pio run
+
+# 3. Flashear por cable USB
+pio run -t upload
+
+# 4. Monitor serie (115200 baudios)
+pio device monitor
+
+# 5. O flashear por OTA (inalámbrico, una vez conectada a la red)
+pio run -t upload --upload-port 192.168.0.X
 ```
-
-Cableado y credenciales WiFi: `include/config.h` (`WIFI_SSID` / `WIFI_PASS`).
-
-## Notas de ingeniería
-
-- La librería `ESP32-audioI2S` requiere PSRAM y asigna sus buffers (entrada + ring buffer de
-  samples) automáticamente en PSRAM octal (8 MB). No se usa `allocatePSRAM` explícito.
-- Salida I2S siempre a 48 kHz hacia el MAX98357A. Volumen 0..21.
-- El volumen y la emisora se persisten en NVS solo tras 1 s de inactividad (menos escrituras
-  de flash al girar rápido el encoder).
-- Cambio de emisora: preview inmediato en pantalla con las pulsaciones ◀/▶ y conexión solo
-  cuando pasan 1,2 s sin nuevas pulsaciones (no conecta emisoras intermedias).
