@@ -3,11 +3,19 @@
 #include "../../include/config.h"
 
 void InputController::begin() {
-    m_btns[0] = {PIN_BTN_UP,   Event::VolUp,        true,  BTN_REPEAT_RATE_VOL_MS,     HIGH, 0, 0, 0, false};
-    m_btns[1] = {PIN_BTN_DOWN, Event::VolDown,      true,  BTN_REPEAT_RATE_VOL_MS,     HIGH, 0, 0, 0, false};
-    m_btns[2] = {PIN_BTN_OK,   Event::EncoderClick, false, 0,                          HIGH, 0, 0, 0, false};
-    m_btns[3] = {PIN_BTN_PREV, Event::PrevStation,  true,  BTN_REPEAT_RATE_STATION_MS, HIGH, 0, 0, 0, false};
-    m_btns[4] = {PIN_BTN_NEXT, Event::NextStation,  true,  BTN_REPEAT_RATE_STATION_MS, HIGH, 0, 0, 0, false};
+    // 5 botones de navegación (cruceta)
+    m_btns[0] = {PIN_BTN_UP,   Event::VolUp,         Event::None,        true,  BTN_REPEAT_RATE_VOL_MS,     HIGH, 0, 0, 0, false, false};
+    m_btns[1] = {PIN_BTN_DOWN, Event::VolDown,       Event::None,        true,  BTN_REPEAT_RATE_VOL_MS,     HIGH, 0, 0, 0, false, false};
+    m_btns[2] = {PIN_BTN_OK,   Event::EncoderClick,  Event::None,        false, 0,                          HIGH, 0, 0, 0, false, false};
+    m_btns[3] = {PIN_BTN_PREV, Event::PrevStation,   Event::None,        true,  BTN_REPEAT_RATE_STATION_MS, HIGH, 0, 0, 0, false, false};
+    m_btns[4] = {PIN_BTN_NEXT, Event::NextStation,   Event::None,        true,  BTN_REPEAT_RATE_STATION_MS, HIGH, 0, 0, 0, false, false};
+
+    // 5 botones de presets (GPIO 38-42): pulsación corta = cargar, pulsación larga (>2s) = memorizar
+    m_btns[5] = {PIN_PRESET_1, Event::PresetRecall1, Event::PresetSave1, false, 0,                          HIGH, 0, 0, 0, false, false};
+    m_btns[6] = {PIN_PRESET_2, Event::PresetRecall2, Event::PresetSave2, false, 0,                          HIGH, 0, 0, 0, false, false};
+    m_btns[7] = {PIN_PRESET_3, Event::PresetRecall3, Event::PresetSave3, false, 0,                          HIGH, 0, 0, 0, false, false};
+    m_btns[8] = {PIN_PRESET_4, Event::PresetRecall4, Event::PresetSave4, false, 0,                          HIGH, 0, 0, 0, false, false};
+    m_btns[9] = {PIN_PRESET_5, Event::PresetRecall5, Event::PresetSave5, false, 0,                          HIGH, 0, 0, 0, false, false};
 
     for (uint8_t i = 0; i < BTN_COUNT; i++) {
         pinMode(m_btns[i].pin, INPUT_PULLUP);
@@ -31,25 +39,39 @@ void InputController::update() {
                     b.pressTime = now;
                     b.lastRepeatTime = now;
                     b.repeating = false;
-                    push(b.ev);
+                    b.longPressFired = false;
+                    if (b.longPressEv == Event::None) {
+                        push(b.ev);
+                    }
                 } else {
+                    if (b.longPressEv != Event::None && !b.longPressFired) {
+                        push(b.ev);
+                    }
                     b.repeating = false;
+                    b.longPressFired = false;
                 }
             }
         } else {
             b.lastChange = now;
 
-            if (b.stable == LOW && b.canRepeat) {
-                if (!b.repeating) {
-                    if ((now - b.pressTime) >= BTN_REPEAT_DELAY_MS) {
-                        b.repeating = true;
-                        b.lastRepeatTime = now;
-                        push(b.ev);
+            if (b.stable == LOW) {
+                if (b.longPressEv != Event::None) {
+                    if (!b.longPressFired && (now - b.pressTime) >= BTN_LONG_PRESS_MS) {
+                        b.longPressFired = true;
+                        push(b.longPressEv);
                     }
-                } else {
-                    if ((now - b.lastRepeatTime) >= b.repeatRateMs) {
-                        b.lastRepeatTime = now;
-                        push(b.ev);
+                } else if (b.canRepeat) {
+                    if (!b.repeating) {
+                        if ((now - b.pressTime) >= BTN_REPEAT_DELAY_MS) {
+                            b.repeating = true;
+                            b.lastRepeatTime = now;
+                            push(b.ev);
+                        }
+                    } else {
+                        if ((now - b.lastRepeatTime) >= b.repeatRateMs) {
+                            b.lastRepeatTime = now;
+                            push(b.ev);
+                        }
                     }
                 }
             }

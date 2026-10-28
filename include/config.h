@@ -24,12 +24,13 @@
 #define PIN_BTN_PREV 1    // emisora anterior
 #define PIN_BTN_NEXT 2    // siguiente emisora
 
-// ---- Botones (5 Presets) ----
-#define PIN_PRESET_1 35
-#define PIN_PRESET_2 36
-#define PIN_PRESET_3 37
-#define PIN_PRESET_4 38
-#define PIN_PRESET_5 39
+// ---- Botones (5 Presets: GPIO 38-42, libres de PSRAM Octal) ----
+#define PIN_PRESET_1 38
+#define PIN_PRESET_2 39
+#define PIN_PRESET_3 40
+#define PIN_PRESET_4 41
+#define PIN_PRESET_5 42
+#define PRESET_COUNT 5
 
 // ---- Comportamiento ----
 #define STATION_COUNT_MAX 20
@@ -45,6 +46,7 @@
 #define BTN_REPEAT_DELAY_MS        280   // Tiempo de pulsación para iniciar repetición continua (ms)
 #define BTN_REPEAT_RATE_VOL_MS     65    // Intervalo de repetición de volumen (~15 pasos/s)
 #define BTN_REPEAT_RATE_STATION_MS 650   // Intervalo de repetición de emisora (~1.5 emisoras/s)
+#define BTN_LONG_PRESS_MS          2000  // Tiempo de pulsación larga para memorizar preset (ms)
 
 // ---- OTA (Actualización inalámbrica) ----
 #define OTA_HOSTNAME "radio-esp32"
@@ -62,4 +64,3 @@
 #define WEATHER_YECLA_LONGITUDE    -1.1144f
 #define WEATHER_REFRESH_MS         (15 * 60 * 1000UL)     // Consulta cada 15 minutos
 #define WEATHER_EXPIRATION_MS      (2 * 60 * 60 * 1000UL) // Ocultar tras 2 horas sin datos válidos
-

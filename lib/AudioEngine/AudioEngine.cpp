@@ -1,6 +1,7 @@
 #include "AudioEngine.h"
 
 #include <WiFi.h>
+#include <math.h>
 
 #include "../../include/config.h"
 
@@ -30,7 +31,8 @@ void audio_eof_stream(const char* url) {
 enum : uint8_t {
     CMD_SET_VOLUME = 1,
     CMD_CONNECT,
-    CMD_STOP
+    CMD_STOP,
+    CMD_BEEP
 };
 
 struct AudioMsg {
@@ -98,6 +100,64 @@ void AudioEngine::performFadeOut() {
     m_currentVol = 0;
     // Margen para que el buffer DMA I2S drene las últimas muestras atenuadas
     vTaskDelay(pdMS_TO_TICKS(15));
+}
+
+void AudioEngine::playConfirmBeepI2S() {
+    bool wasStopped = m_i2sStopped;
+    if (wasStopped) {
+        resumeI2S();
+    }
+
+    uint32_t sr = m_audio.getSampleRate();
+    if (sr < 8000 || sr > 96000) sr = 44100;
+
+    // Amplitud escalada suavemente con el volumen actual (audible incluso a volumen bajo)
+    int32_t peakAmp = 700 + (int32_t)m_targetVol * 260;
+    if (peakAmp > 6200) peakAmp = 6200;
+
+    auto writeTone = [&](float freqHz, uint32_t durMs) {
+        uint32_t totalSamples = (sr * durMs) / 1000;
+        uint32_t fadeSamples  = (sr * 6) / 1000; // 6 ms ataque/caída anti-click
+        if (fadeSamples * 2 > totalSamples) fadeSamples = totalSamples / 2;
+
+        int16_t chunk[256]; // 128 frames estéreo I2S (L+R)
+        uint32_t idx = 0;
+        float phaseInc = (2.0f * 3.14159265f * freqHz) / (float)sr;
+        float phase = 0.0f;
+
+        while (idx < totalSamples) {
+            uint32_t n = totalSamples - idx;
+            if (n > 128) n = 128;
+            for (uint32_t i = 0; i < n; ++i) {
+                uint32_t s = idx + i;
+                float env = 1.0f;
+                if (fadeSamples > 0) {
+                    if (s < fadeSamples) {
+                        env = (float)s / (float)fadeSamples;
+                    } else if (s > totalSamples - fadeSamples) {
+                        env = (float)(totalSamples - s) / (float)fadeSamples;
+                    }
+                }
+                int16_t val = (int16_t)(sinf(phase) * (float)peakAmp * env);
+                phase += phaseInc;
+                if (phase > 6.2831853f) phase -= 6.2831853f;
+                chunk[i * 2]     = val;
+                chunk[i * 2 + 1] = val;
+            }
+            size_t bytesWritten = 0;
+            i2s_write((i2s_port_t)m_audio.getI2sPort(), chunk, n * 2 * sizeof(int16_t), &bytesWritten, pdMS_TO_TICKS(50));
+            idx += n;
+        }
+    };
+
+    // Doble tono ascendente agradable (La5 880 Hz -> Mi6 1320 Hz)
+    writeTone(880.0f, 55);
+    writeTone(0.0f,   25);
+    writeTone(1320.0f, 80);
+
+    if (wasStopped) {
+        suspendI2S();
+    }
 }
 
 void AudioEngine::suspendI2S() {
@@ -194,6 +254,10 @@ void AudioEngine::taskLoop() {
                     m_fadingIn = false;
                     m_currentVol = 0;
                     setState(State::Stopped);
+                    break;
+
+                case CMD_BEEP:
+                    playConfirmBeepI2S();
                     break;
 
                 default:
@@ -321,6 +385,13 @@ void AudioEngine::setVolume(uint8_t vol) {
     m.vol = vol;
     xQueueSend(s_audioQueue, &m, 0);
     m_volCache = vol;
+}
+
+void AudioEngine::beepConfirm() {
+    if (!s_audioQueue) return;
+    AudioMsg m = {};
+    m.cmd = CMD_BEEP;
+    xQueueSend(s_audioQueue, &m, 0);
 }
 
 // ---------------------------------------------------------------------------------------

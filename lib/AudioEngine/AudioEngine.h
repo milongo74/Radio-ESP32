@@ -22,6 +22,7 @@ public:
     void play(const char* url);
     void stop();
     void setVolume(uint8_t vol);
+    void beepConfirm();
 
     uint8_t volume()        { return m_volCache; }
     bool isRunning()        { return m_runningCache; }
@@ -47,6 +48,7 @@ private:
     void taskLoop();
     void setState(State st);
     void performFadeOut();
+    void playConfirmBeepI2S();
     void suspendI2S();
     void resumeI2S();
 

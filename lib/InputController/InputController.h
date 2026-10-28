@@ -2,7 +2,7 @@
 
 #include <Arduino.h>
 
-#include "config.h"
+#include "../../include/config.h"
 
 class InputController {
 public:
@@ -13,6 +13,16 @@ public:
         EncoderClick,
         PrevStation,
         NextStation,
+        PresetRecall1,
+        PresetRecall2,
+        PresetRecall3,
+        PresetRecall4,
+        PresetRecall5,
+        PresetSave1,
+        PresetSave2,
+        PresetSave3,
+        PresetSave4,
+        PresetSave5,
     };
 
     void begin();
@@ -21,11 +31,12 @@ public:
 
 private:
     static const uint8_t QUEUE_SIZE = 8;
-    static const uint8_t BTN_COUNT = 5;
+    static const uint8_t BTN_COUNT = 10;
 
     struct Btn {
         uint8_t  pin;
         Event    ev;
+        Event    longPressEv;
         bool     canRepeat;
         uint16_t repeatRateMs;
         bool     stable;
@@ -33,6 +44,7 @@ private:
         uint32_t pressTime;
         uint32_t lastRepeatTime;
         bool     repeating;
+        bool     longPressFired;
     };
 
     Event m_queue[QUEUE_SIZE];

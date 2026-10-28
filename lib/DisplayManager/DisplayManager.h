@@ -20,6 +20,7 @@ public:
     void showStandby();
     void wake();
     void showVolume(uint8_t vol);
+    void showPresetSaved(uint8_t presetNum, const char* stationName);
 
     void showOtaProgress(unsigned int progress, unsigned int total);
     void showOtaSuccess();
@@ -33,6 +34,7 @@ private:
     enum class Overlay : uint8_t {
         None,
         Volume,
+        PresetSaved,
     };
 
     U8G2_SH1106_128X64_NONAME_F_SW_I2C m_disp{
@@ -84,5 +86,6 @@ private:
     void drawStatusLine();
     void drawWrappedCentered(const char* text);
     void drawVolumeBar(uint8_t vol);
+    void drawPresetSaved(uint8_t presetNum);
     void drawWeatherIcon(int16_t x, int16_t y, uint8_t condition, bool isNight = false);
 };

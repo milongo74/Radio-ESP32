@@ -38,5 +38,7 @@ private:
     void handleSerialCmd(char c);
     void changeStation(int8_t delta);
     void playStation(uint8_t idx);
+    void savePreset(uint8_t id);
+    void recallPreset(uint8_t id);
     void syncVolume();
 };

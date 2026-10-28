@@ -289,6 +289,9 @@ void RadioApp::onInputEvent(InputController::Event ev) {
             changeStation(1);
         } else if (ev == InputController::Event::PrevStation) {
             changeStation(-1);
+        } else if (ev >= InputController::Event::PresetRecall1 && ev <= InputController::Event::PresetRecall5) {
+            uint8_t id = (uint8_t)ev - (uint8_t)InputController::Event::PresetRecall1;
+            recallPreset(id);
         } else {
             playStation(m_config.station());
         }
@@ -328,6 +331,26 @@ void RadioApp::onInputEvent(InputController::Event ev) {
             changeStation(1);
             break;
 
+        case InputController::Event::PresetRecall1:
+        case InputController::Event::PresetRecall2:
+        case InputController::Event::PresetRecall3:
+        case InputController::Event::PresetRecall4:
+        case InputController::Event::PresetRecall5: {
+            uint8_t id = (uint8_t)ev - (uint8_t)InputController::Event::PresetRecall1;
+            recallPreset(id);
+            break;
+        }
+
+        case InputController::Event::PresetSave1:
+        case InputController::Event::PresetSave2:
+        case InputController::Event::PresetSave3:
+        case InputController::Event::PresetSave4:
+        case InputController::Event::PresetSave5: {
+            uint8_t id = (uint8_t)ev - (uint8_t)InputController::Event::PresetSave1;
+            savePreset(id);
+            break;
+        }
+
         default:
             break;
     }
@@ -357,6 +380,9 @@ void RadioApp::handleSerialCmd(char c) {
         onInputEvent(InputController::Event::NextStation);
     } else if (c == 'p' || c == 'P') {
         onInputEvent(InputController::Event::PrevStation);
+    } else if (c >= '1' && c <= '5') {
+        uint8_t id = (uint8_t)(c - '1');
+        onInputEvent((InputController::Event)((uint8_t)InputController::Event::PresetRecall1 + id));
     } else if (c == 's' || c == 'S') {
         m_standby = !m_standby;
         Serial.printf("[cmd] standby=%d\n", m_standby ? 1 : 0);
@@ -388,6 +414,27 @@ void RadioApp::playStation(uint8_t idx) {
     m_display.setBufferPercent(0);
 
     m_audio.play(st.url);
+}
+
+void RadioApp::savePreset(uint8_t id) {
+    if (id >= PRESET_COUNT) return;
+    uint8_t curSt = m_config.station();
+    if (curSt >= STATION_COUNT) curSt = 0;
+    m_config.setPreset(id, curSt);
+    m_config.save();
+    m_display.showPresetSaved(id + 1, STATIONS[curSt].name);
+    m_audio.beepConfirm();
+    Serial.printf("[preset] Memorizado Preset %u -> emisora %u (%s)\n",
+                  (unsigned)(id + 1), (unsigned)curSt, STATIONS[curSt].name);
+}
+
+void RadioApp::recallPreset(uint8_t id) {
+    if (id >= PRESET_COUNT) return;
+    uint8_t stIdx = m_config.preset(id);
+    if (stIdx >= STATION_COUNT) stIdx = 0;
+    Serial.printf("[preset] Cargando Preset %u -> emisora %u (%s)\n",
+                  (unsigned)(id + 1), (unsigned)stIdx, STATIONS[stIdx].name);
+    playStation(stIdx);
 }
 
 void RadioApp::syncVolume() {

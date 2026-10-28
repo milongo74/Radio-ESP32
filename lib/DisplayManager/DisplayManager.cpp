@@ -44,6 +44,17 @@ void DisplayManager::showVolume(uint8_t vol) {
     m_dirty = true;
 }
 
+void DisplayManager::showPresetSaved(uint8_t presetNum, const char* stationName) {
+    if (stationName && stationName[0] != '\0') {
+        strncpy(m_stationName, stationName, sizeof(m_stationName) - 1);
+        m_stationName[sizeof(m_stationName) - 1] = '\0';
+    }
+    m_overlay = Overlay::PresetSaved;
+    m_overlayValue = presetNum;
+    m_overlayUntil = millis() + 2000;
+    m_dirty = true;
+}
+
 void DisplayManager::setWifi(bool connected) {
     if (m_wifi != connected) {
         m_wifi = connected;
@@ -108,7 +119,7 @@ void DisplayManager::update(uint32_t now) {
         }
     }
 
-    if (m_overlay == Overlay::Volume && now >= m_overlayUntil) {
+    if (m_overlay != Overlay::None && now >= m_overlayUntil) {
         m_overlay = Overlay::None;
         m_dirty = true;
     }
@@ -124,6 +135,12 @@ void DisplayManager::draw() {
     if (m_overlay == Overlay::Volume) {
         m_disp.clearBuffer();
         drawVolumeBar(m_overlayValue);
+        m_disp.sendBuffer();
+        return;
+    }
+    if (m_overlay == Overlay::PresetSaved) {
+        m_disp.clearBuffer();
+        drawPresetSaved(m_overlayValue);
         m_disp.sendBuffer();
         return;
     }
@@ -583,6 +600,32 @@ void DisplayManager::drawVolumeBar(uint8_t vol) {
     snprintf(buf, sizeof(buf), "%d", vol);
     m_disp.setFont(u8g2_font_8x13_tr);
     m_disp.drawStr((128 - m_disp.getUTF8Width(buf)) / 2, y + barH + 13, buf);
+}
+
+void DisplayManager::drawPresetSaved(uint8_t presetNum) {
+    m_disp.drawRFrame(2, 2, 124, 60, 4);
+    m_disp.drawBox(4, 4, 120, 16);
+
+    char title[24];
+    snprintf(title, sizeof(title), "MEMORIA %u GUARDADA", (unsigned)presetNum);
+    m_disp.setDrawColor(0);
+    m_disp.setFont(u8g2_font_6x10_tr);
+    int16_t tw = m_disp.getStrWidth(title);
+    m_disp.drawStr((128 - tw) / 2, 15, title);
+    m_disp.setDrawColor(1);
+
+    m_disp.setFont(u8g2_font_7x14B_tf);
+    char stName[22];
+    strncpy(stName, m_stationName, sizeof(stName) - 1);
+    stName[sizeof(stName) - 1] = '\0';
+    int16_t sw = m_disp.getUTF8Width(stName);
+    if (sw > 116) {
+        m_disp.setFont(u8g2_font_6x10_tf);
+        sw = m_disp.getUTF8Width(stName);
+    }
+    int16_t sx = (128 - sw) / 2;
+    if (sx < 6) sx = 6;
+    m_disp.drawUTF8(sx, 43, stName);
 }
 
 void DisplayManager::showOtaProgress(unsigned int progress, unsigned int total) {
