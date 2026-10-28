@@ -2,26 +2,25 @@
 
 Implementar 5 botones físicos dedicados para presets de emisoras con funcionalidad de "pulsación corta" (cargar) y "pulsación larga" (memorizar).
 
-## Pasos
+## Estado Actual
+- ✅ Hardware: Pines definidos en `config.h` (GPIO 35-39).
+- 🔄 Próximo paso: Ampliar `ConfigStorage` para persistencia de presets (NVS).
 
-1.  **Hardware & Configuración:**
-    *   Identificar 5 pines GPIO libres en el ESP32.
-    *   Actualizar `include/config.h` para definir los nuevos pines `PIN_PRESET_1` a `PIN_PRESET_5`.
+## Pasos Completados
+1.  **Hardware & Configuración:** Identificados pines 35-39. Configuración actualizada en `include/config.h`.
 
+## Pasos Pendientes
 2.  **Persistencia (NVS):**
     *   Ampliar `ConfigStorage` para almacenar un array de 5 `uint8_t` (índices de emisoras) usando la librería `Preferences`.
 
 3.  **Lógica de Input:**
-    *   Modificar `InputController` para:
-        *   Soportar hasta 10 botones (5 actuales + 5 nuevos).
-        *   Detectar el tiempo de presión:
-            *   < 1s = Evento `PresetRecall(id)`
-            *   > 2s = Evento `PresetSave(id)`
+    *   Modificar `InputController` para soportar hasta 10 botones.
+    *   Implementar lógica de "pulsación corta" vs "larga" (> 2s).
 
 4.  **Integración App:**
-    *   Actualizar `RadioApp.cpp` para procesar los nuevos eventos `PresetRecall` y `PresetSave`.
+    *   Actualizar `RadioApp.cpp` para procesar eventos de Presets.
     *   Implementar `savePreset(id)` y `recallPreset(id)`.
 
 5.  **Validación & Commit:**
     *   Verificar compilación con PlatformIO.
-    *   Commit & Push.
+
