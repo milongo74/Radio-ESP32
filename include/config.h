@@ -24,6 +24,13 @@
 #define PIN_BTN_PREV 1    // emisora anterior
 #define PIN_BTN_NEXT 2    // siguiente emisora
 
+// ---- Botones (5 Presets) ----
+#define PIN_PRESET_1 35
+#define PIN_PRESET_2 36
+#define PIN_PRESET_3 37
+#define PIN_PRESET_4 38
+#define PIN_PRESET_5 39
+
 // ---- Comportamiento ----
 #define STATION_COUNT_MAX 20
 #define VOLUME_STEPS  21
@@ -55,3 +62,4 @@
 #define WEATHER_YECLA_LONGITUDE    -1.1144f
 #define WEATHER_REFRESH_MS         (15 * 60 * 1000UL)     // Consulta cada 15 minutos
 #define WEATHER_EXPIRATION_MS      (2 * 60 * 60 * 1000UL) // Ocultar tras 2 horas sin datos válidos
+
