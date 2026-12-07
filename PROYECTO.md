@@ -84,7 +84,7 @@ Librerías externas (`platformio.ini`):
 | 9 (idx 8) | LOS40 Vigo | `LOS40_ASO_VIGO.mp3` (StreamTheWorld) | Éxitos actuales / Vigo |
 | 10 (idx 9) | LOS40 Classic Vigo | `LOS40CL_ASO_VIGO.mp3` (StreamTheWorld) | Clásicos 80s-90s / Vigo |
 | 11 (idx 10) | Cadena Dial | `CADENADIAL.mp3` (StreamTheWorld) | Pop en español |
-| 12 (idx 11) | Kiss FM Galicia | `server8.emitironline.com:18394/stream` | Adult Contemporary / Galicia |
+| 12 (idx 11) | Kiss FM | `kissfm.kissfmradio.cires21.com/kissfm.mp3` (Cires21) | Adult Contemporary / España |
 | 13 (idx 12) | Melodía FM | `MELODIA_FMAAC.aac` (StreamTheWorld) | Pop melódico 70s-90s |
 | 14 (idx 13) | Cadena 100 | `flucast09.../cope/cadena100.mp3` (directo) | Pop y variedades |
 | 15 (idx 14) | Radio Galega Música | `playlist.m3u8` (CRTVG HLS) | Musical autonómica |

@@ -11,7 +11,7 @@
     {"name": "LOS40 Vigo",             "url": "http://playerservices.streamtheworld.com/api/livestream-redirect/LOS40_ASO_VIGO.mp3"},
     {"name": "LOS40 Classic Vigo",     "url": "http://playerservices.streamtheworld.com/api/livestream-redirect/LOS40CL_ASO_VIGO.mp3"},
     {"name": "Cadena Dial",            "url": "http://playerservices.streamtheworld.com/api/livestream-redirect/CADENADIAL.mp3"},
-    {"name": "Kiss FM Galicia",        "url": "http://server8.emitironline.com:18394/stream"},
+    {"name": "Kiss FM",                "url": "https://kissfm.kissfmradio.cires21.com/kissfm.mp3"},
     {"name": "Melodia FM",             "url": "http://playerservices.streamtheworld.com/api/livestream-redirect/MELODIA_FMAAC.aac"},
     {"name": "Cadena 100",             "url": "http://flucast09-h-cloud.flumotion.com/cope/cadena100.mp3"},
     {"name": "Radio Galega Musica",    "url": "https://crtvg-radiogalega-musica-hls.flumotion.cloud/playlist.m3u8"},
