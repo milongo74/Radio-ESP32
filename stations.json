@@ -1,0 +1,24 @@
+{
+  "stations": [
+    {"name": "SER Radio Vigo",         "url": "http://playerservices.streamtheworld.com/api/livestream-redirect/SER_ASO_VIGO.mp3"},
+    {"name": "Onda Cero Vigo",         "url": "http://playerservices.streamtheworld.com/api/livestream-redirect/OC_VIGOAAC.aac"},
+    {"name": "Radio Galega",           "url": "https://crtvg-radiogalega-hls.flumotion.cloud/playlist.m3u8"},
+    {"name": "Son Galicia Radio",      "url": "https://crtvg-songalicia-hls.flumotion.cloud/playlist.m3u8"},
+    {"name": "Radio Nacional Galicia", "url": "http://dispatcher.rndfnk.com/crtve/rne1/gal/aac/high"},
+    {"name": "COPE Vigo",              "url": "http://wecast-bl01.flumotion.com/copesedes/vigo.mp3"},
+    {"name": "Radio 5 Galicia",        "url": "http://dispatcher.rndfnk.com/crtve/rne5/lcg/aac/high"},
+    {"name": "Europa FM Vigo",         "url": "http://playerservices.streamtheworld.com/api/livestream-redirect/EFM_VIGOAAC.aac"},
+    {"name": "LOS40 Vigo",             "url": "http://playerservices.streamtheworld.com/api/livestream-redirect/LOS40_ASO_VIGO.mp3"},
+    {"name": "LOS40 Classic Vigo",     "url": "http://playerservices.streamtheworld.com/api/livestream-redirect/LOS40CL_ASO_VIGO.mp3"},
+    {"name": "Cadena Dial",            "url": "http://playerservices.streamtheworld.com/api/livestream-redirect/CADENADIAL.mp3"},
+    {"name": "Kiss FM Galicia",        "url": "http://kissfm.kissfmradio.cires21.com/kissfm.mp3"},
+    {"name": "Melodia FM",             "url": "http://playerservices.streamtheworld.com/api/livestream-redirect/MELODIA_FMAAC.aac"},
+    {"name": "Cadena 100",             "url": "http://cadena100-streamers-mp3.flumotion.com/cope/cadena100.mp3"},
+    {"name": "Radio Galega Musica",    "url": "https://crtvg-radiogalega-musica-hls.flumotion.cloud/playlist.m3u8"},
+    {"name": "Radiolé",                "url": "http://playerservices.streamtheworld.com/api/livestream-redirect/RADIOLE.mp3"},
+    {"name": "Radio Swiss Jazz",       "url": "http://stream.srg-ssr.ch/srgssr/rsj/aac/192"},
+    {"name": "Radio Swiss Classic",    "url": "http://stream.srg-ssr.ch/srgssr/rsc_de/aac/192"},
+    {"name": "FIP Radio France",       "url": "http://icecast.radiofrance.fr/fip-hifi.aac"},
+    {"name": "SomaFM Groove Salad",    "url": "http://ice1.somafm.com/groovesalad-256-mp3"}
+  ]
+}
