@@ -25,7 +25,7 @@ static const DefaultStationDef DEFAULT_STATIONS[] = {
     {"LOS40 Vigo",             "http://playerservices.streamtheworld.com/api/livestream-redirect/LOS40_ASO_VIGO.mp3"},
     {"LOS40 Classic Vigo",     "http://playerservices.streamtheworld.com/api/livestream-redirect/LOS40CL_ASO_VIGO.mp3"},
     {"Cadena Dial",            "http://playerservices.streamtheworld.com/api/livestream-redirect/CADENADIAL.mp3"},
-    {"Kiss FM",                "https://kissfm.kissfmradio.cires21.com/kissfm.mp3"},
+    {"Kiss FM",                "https://adhandler.kissfmradio.cires21.com/get_link?url=https://bbkissfm.kissfmradio.cires21.com:8443/bbkissfm/mp3/icecast.audio&gdpr=0&gdpr_consent=false"},
     {"Melodia FM",             "http://playerservices.streamtheworld.com/api/livestream-redirect/MELODIA_FMAAC.aac"},
     {"Cadena 100",             "http://flucast09-h-cloud.flumotion.com/cope/cadena100.mp3"},
     {"Radio Galega Musica",    "https://crtvg-radiogalega-musica-hls.flumotion.cloud/playlist.m3u8"},
