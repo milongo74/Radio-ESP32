@@ -2,6 +2,7 @@
 
 #include <WiFi.h>
 #include <ArduinoOTA.h>
+#include <ESPmDNS.h>
 #include <time.h>
 
 #include "config.h"
@@ -9,6 +10,9 @@
 #include "soc/rtc_cntl_reg.h"
 
 void RadioApp::setup() {
+    m_bootMs = millis();
+    m_wifiDisconnectedSinceMs = m_bootMs;
+
     // Desactivar detector de brownout hardware para evitar reinicios por microcaídas
     // transitorias en riel de 3.3V mientras se usa montaje en protoboard con jumpers
     WRITE_PERI_REG(RTC_CNTL_BROWN_OUT_REG, 0);
@@ -17,8 +21,15 @@ void RadioApp::setup() {
     configTzTime(NTP_TIMEZONE, NTP_SERVER1, NTP_SERVER2);
 
     m_config.begin();
+    // Comprobar si un firmware recién actualizado ha fallado en arranques previos -> rollback
+    m_remoteOta.checkBootRollback(m_config);
+
+    // Cargar emisoras desde LittleFS (/stations.json) con respaldo embebido
+    stationsBegin();
 
     m_audio.begin();
+    m_eqMode = 0;
+    m_audio.setTone(0, 0, 0); // EQ Plana por defecto para evaluar sonido nativo v3.4.7
     m_audio.setStateHandler([this](AudioEngine::State st) { onAudioEvent(st); });
     m_audio.setInfoHandler([this](uint8_t ev, const char* msg) { onAudioInfo(ev, msg); });
 
@@ -29,8 +40,8 @@ void RadioApp::setup() {
     m_display.begin();
     m_display.setWifi(false);
     uint8_t initSt = m_config.station();
-    if (initSt >= STATION_COUNT) initSt = 0;
-    m_display.setStationInfo(initSt, STATION_COUNT, STATIONS[initSt].name);
+    if (initSt >= stationsCount()) initSt = 0;
+    m_display.setStationInfo(initSt, stationsCount(), stationGet(initSt).name);
     m_display.showStandby();
 
     syncVolume();
@@ -40,13 +51,24 @@ void RadioApp::setup() {
     WiFi.setSleep(false);
     WiFi.setTxPower(WIFI_POWER_17dBm);
     connectBestWifi();
+
+    setupWebPortal();
 }
 
 void RadioApp::connectBestWifi() {
+    const char* ssid = m_config.wifiSsid();
+    const char* pass = m_config.wifiPass();
+    if (!ssid || strlen(ssid) == 0 || strcmp(ssid, "TU_RED_WIFI") == 0) {
+        Serial.println("[wifi] Sin credenciales WiFi configuradas; abriendo portal de rescate");
+        m_lastWifiAttemptMs = millis();
+        enterRescueAp(false);
+        return;
+    }
+
     WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
     WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
 
-    Serial.printf("[wifi] Escaneando nodos de '%s' para elegir mejor BSSID...\n", WIFI_SSID);
+    Serial.printf("[wifi] Escaneando nodos de '%s' para elegir mejor BSSID...\n", ssid);
     int n = WiFi.scanNetworks(false, false, false, 220);
     int bestIdx = -1;
     int bestRssi = -1000;
@@ -54,7 +76,7 @@ void RadioApp::connectBestWifi() {
     int32_t bestCh = 0;
 
     for (int i = 0; i < n; ++i) {
-        if (WiFi.SSID(i) == WIFI_SSID) {
+        if (WiFi.SSID(i) == ssid) {
             int rssi = WiFi.RSSI(i);
             const uint8_t* bssid = WiFi.BSSID(i);
             int32_t ch = WiFi.channel(i);
@@ -76,16 +98,19 @@ void RadioApp::connectBestWifi() {
         Serial.printf("[wifi] Conectando fijando mejor BSSID=%02X:%02X:%02X:%02X:%02X:%02X ch=%d (%d dBm)\n",
                       bestBssid[0], bestBssid[1], bestBssid[2], bestBssid[3], bestBssid[4], bestBssid[5],
                       (int)bestCh, bestRssi);
-        WiFi.begin(WIFI_SSID, WIFI_PASS, bestCh, bestBssid, true);
+        WiFi.begin(ssid, pass, bestCh, bestBssid, true);
     } else {
         Serial.println("[wifi] No se encontro BSSID especifico en escaneo rapido, usando WiFi.begin general");
-        WiFi.begin(WIFI_SSID, WIFI_PASS);
+        WiFi.begin(ssid, pass);
     }
     m_lastWifiAttemptMs = millis();
 }
 
 void RadioApp::roamIfBetterAp() {
-    if (!WiFi.isConnected()) return;
+    if (!WiFi.isConnected() || m_webPortal.isRescueApActive()) return;
+    const char* ssid = m_config.wifiSsid();
+    const char* pass = m_config.wifiPass();
+
     int curRssi = WiFi.RSSI();
     uint8_t* curBssidPtr = WiFi.BSSID();
     uint8_t curBssid[6] = {0};
@@ -100,7 +125,7 @@ void RadioApp::roamIfBetterAp() {
     int32_t bestCh = curCh;
 
     for (int i = 0; i < n; ++i) {
-        if (WiFi.SSID(i) == WIFI_SSID) {
+        if (WiFi.SSID(i) == ssid) {
             int rssi = WiFi.RSSI(i);
             const uint8_t* bssid = WiFi.BSSID(i);
             if (bssid && memcmp(bssid, curBssid, 6) != 0 && rssi > bestRssi) {
@@ -120,7 +145,7 @@ void RadioApp::roamIfBetterAp() {
                       (int)bestCh, bestRssi);
         WiFi.disconnect();
         delay(20);
-        WiFi.begin(WIFI_SSID, WIFI_PASS, bestCh, bestBssid, true);
+        WiFi.begin(ssid, pass, bestCh, bestBssid, true);
         m_lastWifiAttemptMs = millis();
         if (!m_standby) {
             playStation(m_config.station());
@@ -128,49 +153,227 @@ void RadioApp::roamIfBetterAp() {
     }
 }
 
+void RadioApp::setupWebPortal() {
+    WebPortal::Callbacks cbs;
+    cbs.onRequestOtaCheck = [this]() {
+        m_pendingOtaCheck = true;
+    };
+    cbs.onRequestStationsSync = [this]() {
+        m_pendingStationsSync = true;
+    };
+    cbs.onSetEqMode = [this](uint8_t mode) {
+        applyEqMode(mode);
+    };
+    cbs.getEqMode = [this]() -> uint8_t {
+        return m_eqMode;
+    };
+    cbs.getSampleRate = [this]() -> uint32_t {
+        return m_audio.sampleRate();
+    };
+    cbs.onWebOtaStart = [this]() {
+        m_otaInProgress = true;
+        m_audio.stop();
+        delay(80);
+        m_display.showOtaProgress(0, 100);
+    };
+    cbs.onWebOtaProgress = [this](unsigned int done, unsigned int total) {
+        m_display.showOtaProgress(done, total);
+    };
+    cbs.onWebOtaSuccess = [this]() {
+        m_display.showOtaSuccess();
+    };
+    cbs.onWebOtaError = [this](const char* err) {
+        m_otaInProgress = false;
+        m_display.showOtaError(err);
+    };
+    cbs.getCurrentStationName = [this]() -> const char* {
+        return stationGet(m_config.station()).name;
+    };
+    cbs.getLastOtaStatus = [this]() -> const char* {
+        return m_remoteOta.lastStatus();
+    };
+    m_webPortal.begin(&m_config, cbs);
+}
+
+void RadioApp::enterRescueAp(bool manual) {
+    m_manualRescueAp = manual;
+    m_audio.stop();
+    m_standby = true;
+    m_webPortal.startRescueAp();
+    m_display.showRescueAp(RESCUE_AP_SSID, WiFi.softAPIP().toString().c_str());
+}
+
+void RadioApp::exitRescueAp() {
+    m_manualRescueAp = false;
+    m_webPortal.stopRescueAp();
+    m_display.showStandby();
+    if (!WiFi.isConnected()) {
+        connectBestWifi();
+    }
+}
+
+void RadioApp::runRemoteStationsSync(bool showUi) {
+    if (!WiFi.isConnected()) return;
+    if (showUi) {
+        m_display.showStatusMessage("EMISORAS", "Actualizando lista...", "GitHub");
+    }
+
+    bool changed = false;
+    bool ok = stationsSyncRemote(REMOTE_STATIONS_URL, &changed);
+    if (ok) {
+        uint8_t cur = m_config.station();
+        if (cur >= stationsCount()) {
+            cur = 0;
+            m_config.setStation(0);
+        }
+        m_display.setStationInfo(cur, stationsCount(), stationGet(cur).name);
+    }
+
+    if (showUi) {
+        if (ok) {
+            m_display.showStatusMessage("EMISORAS", changed ? "Lista actualizada" : "Sin cambios");
+        } else {
+            m_display.showStatusMessage("EMISORAS", "Error de red");
+        }
+        delay(1200);
+        if (m_standby) m_display.showStandby();
+        else m_display.renderStation(m_config.station(), stationsCount(), stationGet(m_config.station()).name);
+    }
+}
+
+void RadioApp::runRemoteOtaCheck(bool force, bool showUi) {
+    if (!WiFi.isConnected()) return;
+    if (showUi) {
+        m_display.showStatusMessage("ACTUALIZACION", "Buscando en GitHub...", "v" FW_VERSION);
+    }
+
+    RemoteOta::Result res = m_remoteOta.checkAndUpdate(
+        m_config,
+        REMOTE_OTA_MANIFEST_URL,
+        force,
+        [this](const char* newVer) {
+            m_otaInProgress = true;
+            m_audio.stop();
+            delay(100);
+            Serial.printf("[ota] Iniciando descarga v%s\n", newVer ? newVer : "?");
+            m_display.showOtaProgress(0, 100);
+        },
+        [this](unsigned int done, unsigned int total) {
+            m_display.showOtaProgress(done, total);
+        },
+        [this]() {
+            m_display.showOtaSuccess();
+        },
+        [this](const char* err) {
+            m_otaInProgress = false;
+            m_display.showOtaError(err);
+            delay(2000);
+        }
+    );
+
+    m_otaInProgress = false;
+
+    if (showUi && res != RemoteOta::Result::Updated) {
+        const char* line1 = (res == RemoteOta::Result::UpToDate) ? "Ya esta al dia" : m_remoteOta.lastStatus();
+        m_display.showStatusMessage("OTA GITHUB", line1, "v" FW_VERSION);
+        delay(1500);
+        if (m_standby) m_display.showStandby();
+        else m_display.renderStation(m_config.station(), stationsCount(), stationGet(m_config.station()).name);
+    }
+}
+
 void RadioApp::loop() {
+    m_webPortal.loop();
+
     if (WiFi.isConnected()) {
         ArduinoOTA.handle();
     }
 
-    if (m_otaInProgress) {
+    if (m_otaInProgress || m_webPortal.isUploadInProgress()) {
         // En proceso de actualización OTA: ceder CPU sin retardos para maximizar tasa de transferencia
         yield();
         return;
     }
 
+    // Procesar acciones solicitadas desde el portal web local
+    if (m_pendingStationsSync) {
+        m_pendingStationsSync = false;
+        runRemoteStationsSync(true);
+    }
+    if (m_pendingOtaCheck) {
+        m_pendingOtaCheck = false;
+        runRemoteOtaCheck(false, true);
+    }
+
     m_input.update();
     m_audio.loop();
     m_config.update();
-    if (m_standby || (m_audio.state() == AudioEngine::State::Playing && m_audio.bufferFilled() > 60000)) {
+    if (!m_webPortal.isRescueApActive() &&
+        (m_standby || (m_audio.state() == AudioEngine::State::Playing && m_audio.bufferFilled() > 60000))) {
         m_weather.update(millis());
     }
 
+    uint32_t now = millis();
     bool wifiOk = WiFi.isConnected();
     m_display.setWifi(wifiOk);
-    m_display.setWeather(m_weather.hasValidData(millis()), m_weather.temperature(), (uint8_t)m_weather.condition());
-    m_display.setWeatherYecla(m_weather.hasValidDataYecla(millis()), m_weather.temperatureYecla(), (uint8_t)m_weather.conditionYecla());
+    m_display.setWeather(m_weather.hasValidData(now), m_weather.temperature(), (uint8_t)m_weather.condition());
+    m_display.setWeatherYecla(m_weather.hasValidDataYecla(now), m_weather.temperatureYecla(), (uint8_t)m_weather.conditionYecla());
     if (m_weather.sunriseMinute() > 0 && m_weather.sunsetMinute() > 0) {
         m_display.setSunTimes(m_weather.sunriseMinute(), m_weather.sunsetMinute(),
                               m_weather.sunriseMinuteYecla(), m_weather.sunsetMinuteYecla());
     }
 
     if (!wifiOk) {
-        if (millis() - m_lastWifiAttemptMs >= 10000) {
-            m_lastWifiAttemptMs = millis();
-            Serial.println("[wifi] Conexion WiFi perdida o pendiente... buscando mejor AP");
-            WiFi.disconnect();
-            delay(50);
-            connectBestWifi();
+        if (m_wifiWasConnected) {
+            m_wifiWasConnected = false;
+            m_wifiDisconnectedSinceMs = now;
+        }
+
+        // Si acabamos de actualizar por OTA y llevamos >3 min sin WiFi -> rollback automático
+        if (m_config.isOtaPending() && (now - m_bootMs >= OTA_ROLLBACK_NO_WIFI_MS)) {
+            m_remoteOta.rollbackAndReboot(m_config, "Sin WiFi tras actualizacion OTA");
+        }
+
+        // Si llevamos >2 min sin WiFi (p. ej. cambio de router en Vigo), abrir portal AP de rescate
+        if (!m_webPortal.isRescueApActive() && !m_config.isOtaPending() &&
+            (now - m_wifiDisconnectedSinceMs >= WIFI_RESCUE_TIMEOUT_MS)) {
+            Serial.println("[wifi] >2 min sin WiFi: abriendo portal AP de rescate automaticamente");
+            enterRescueAp(false);
+        }
+
+        uint32_t retryInterval = m_webPortal.isRescueApActive() ? 30000UL : 10000UL;
+        if (now - m_lastWifiAttemptMs >= retryInterval) {
+            m_lastWifiAttemptMs = now;
+            if (!m_webPortal.isRescueApActive()) {
+                Serial.println("[wifi] Conexion WiFi perdida o pendiente... buscando mejor AP");
+                WiFi.disconnect();
+                delay(50);
+                connectBestWifi();
+            } else {
+                // En modo AP+STA reintentar silenciosamente sin tumbar el AP
+                const char* ssid = m_config.wifiSsid();
+                const char* pass = m_config.wifiPass();
+                if (ssid && strlen(ssid) > 0 && strcmp(ssid, "TU_RED_WIFI") != 0) {
+                    WiFi.begin(ssid, pass);
+                }
+            }
         }
     } else if (wifiOk && !m_wifiWasConnected) {
         m_wifiWasConnected = true;
-        Serial.printf("[boot] wifi connected (IP: %s, BSSID: %s, RSSI: %d dBm), iniciando OTA y servicios\n",
+        m_wifiConnectedAtMs = now;
+        Serial.printf("[boot] wifi connected (IP: %s, BSSID: %s, RSSI: %d dBm, FW: v%s), iniciando OTA y servicios\n",
                       WiFi.localIP().toString().c_str(),
                       WiFi.BSSIDstr().c_str(),
-                      (int)WiFi.RSSI());
+                      (int)WiFi.RSSI(),
+                      FW_VERSION);
         m_display.setWifi(true);
         setupOta();
+
+        // Si el AP de rescate se abrió automáticamente por corte temporal de WiFi, cerrarlo al volver
+        if (m_webPortal.isRescueApActive() && !m_manualRescueAp) {
+            exitRescueAp();
+        }
+
         if (m_standby) {
             Serial.println("[boot] Inicio en STANDBY: audio apagado, solicitando clima");
             m_weather.forceUpdate();
@@ -179,22 +382,41 @@ void RadioApp::loop() {
         }
     }
 
-    if (millis() - m_lastBeatMs >= 5000) {
-        m_lastBeatMs = millis();
+    // Confirmar firmware recién instalado tras 20 s estable con WiFi
+    if (wifiOk && !m_appConfirmed && (now - m_wifiConnectedAtMs >= OTA_STABLE_CONFIRM_MS)) {
+        m_appConfirmed = true;
+        m_remoteOta.confirmStableApp(m_config);
+    }
+
+    // Comprobación remota automática (solo en Standby para no cortar nunca la radio)
+    if (wifiOk && m_standby && !m_webPortal.isRescueApActive()) {
+        bool dueInitial  = !m_initialRemoteDone && (now - m_wifiConnectedAtMs >= REMOTE_CHECK_INITIAL_MS);
+        bool duePeriodic = m_initialRemoteDone && (now - m_lastRemoteCheckMs >= REMOTE_CHECK_INTERVAL_MS);
+        if (dueInitial || duePeriodic) {
+            m_initialRemoteDone = true;
+            m_lastRemoteCheckMs = now;
+            runRemoteStationsSync(false);
+            runRemoteOtaCheck(false, false);
+        }
+    }
+
+    if (now - m_lastBeatMs >= 5000) {
+        m_lastBeatMs = now;
         struct tm ti;
         char timeStr[16] = "--:--:--";
         if (getLocalTime(&ti, 0)) {
             snprintf(timeStr, sizeof(timeStr), "%02d:%02d:%02d", ti.tm_hour, ti.tm_min, ti.tm_sec);
         }
         int curRssi = wifiOk ? (int)WiFi.RSSI() : 0;
-        Serial.printf("[beat] %lu wifi=%s(%d,%s) ip=%s time=%s st=%d buf=%d run=%d vol=%u heap=%u minheap=%u psram=%u srate=%u samp=%lu peak=%d/%d last=\"%s\"\n",
+        Serial.printf("[beat] %lu fw=%s wifi=%s(%d,%s) ip=%s time=%s st=%d/%u buf=%d run=%d vol=%u heap=%u minheap=%u psram=%u srate=%u samp=%lu peak=%d/%d last=\"%s\"\n",
                       (unsigned long)m_lastBeatMs,
+                      FW_VERSION,
                       wifiOk ? "OK" : "NO",
                       curRssi,
                       wifiOk ? WiFi.BSSIDstr().c_str() : "-",
                       wifiOk ? WiFi.localIP().toString().c_str() : "-",
                       timeStr,
-                      (int)m_audio.state(), m_audio.bufferFilled(),
+                      (int)m_audio.state(), (unsigned)stationsCount(), m_audio.bufferFilled(),
                       m_audio.isRunning() ? 1 : 0, m_audio.volume(),
                       (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMinFreeHeap(),
                       (unsigned)ESP.getFreePsram(), (unsigned)m_audio.sampleRate(),
@@ -202,12 +424,11 @@ void RadioApp::loop() {
                       m_lastAudioInfo);
 
         // Vigilancia de roaming: si la señal cae por debajo de -63 dBm de forma sostenida
-        // (p. ej. asociado al nodo Mesh lejano en lugar del cercano de -40 dBm), buscar mejor AP
-        if (wifiOk && curRssi < -63) {
+        if (wifiOk && !m_webPortal.isRescueApActive() && curRssi < -63) {
             if (m_weakWifiCount < 255) m_weakWifiCount++;
             uint8_t threshold = (m_standby || m_audio.bufferFilled() < 15000) ? 2 : 6;
-            if (m_weakWifiCount >= threshold && (millis() - m_lastRoamScanMs >= 60000 || m_lastRoamScanMs == 0)) {
-                m_lastRoamScanMs = millis();
+            if (m_weakWifiCount >= threshold && (now - m_lastRoamScanMs >= 60000 || m_lastRoamScanMs == 0)) {
+                m_lastRoamScanMs = now;
                 m_weakWifiCount = 0;
                 roamIfBetterAp();
             }
@@ -225,7 +446,9 @@ void RadioApp::loop() {
         handleSerialCmd((char)Serial.read());
     }
 
-    m_display.update(millis());
+    if (!m_webPortal.isRescueApActive()) {
+        m_display.update(now);
+    }
 }
 
 void RadioApp::setupOta() {
@@ -248,6 +471,7 @@ void RadioApp::setupOta() {
     });
 
     ArduinoOTA.onEnd([this]() {
+        m_config.setOtaPending(true);
         Serial.println("\n[ota] Actualizacion finalizada con exito. Reiniciando...");
         m_display.showOtaSuccess();
     });
@@ -276,11 +500,30 @@ void RadioApp::setupOta() {
     });
 
     ArduinoOTA.begin();
-    Serial.printf("[ota] Servidor OTA activo en %s.local:%u (IP: %s)\n",
-                  OTA_HOSTNAME, OTA_PORT, WiFi.localIP().toString().c_str());
+    MDNS.addService("http", "tcp", 80);
+    Serial.printf("[ota] Servidor OTA activo en %s.local:%u (Web: http://%s.local/ | IP: %s)\n",
+                  OTA_HOSTNAME, OTA_PORT, OTA_HOSTNAME, WiFi.localIP().toString().c_str());
 }
 
 void RadioApp::onInputEvent(InputController::Event ev) {
+    // Mantener OK 8s alterna el portal WiFi de rescate en cualquier estado
+    if (ev == InputController::Event::RescuePortal) {
+        if (m_webPortal.isRescueApActive()) {
+            exitRescueAp();
+        } else {
+            enterRescueAp(true);
+        }
+        return;
+    }
+
+    // Si estamos mostrando el portal de rescate, pulsar OK cierra el portal
+    if (m_webPortal.isRescueApActive()) {
+        if (ev == InputController::Event::EncoderClick) {
+            exitRescueAp();
+        }
+        return;
+    }
+
     if (m_standby) {
         Serial.printf("[app] Despertando de standby via evento: %d\n", (int)ev);
         m_standby = false;
@@ -394,23 +637,41 @@ void RadioApp::handleSerialCmd(char c) {
             m_display.wake();
             playStation(m_config.station());
         }
+    } else if (c == 'u' || c == 'U') {
+        Serial.println("[cmd] Comprobando Pull OTA desde GitHub...");
+        runRemoteOtaCheck(false, true);
+    } else if (c == 'l' || c == 'L') {
+        Serial.println("[cmd] Sincronizando stations.json desde GitHub...");
+        runRemoteStationsSync(true);
+    } else if (c == 'w' || c == 'W') {
+        onInputEvent(InputController::Event::RescuePortal);
+    } else if (c == 'e' || c == 'E') {
+        applyEqMode((m_eqMode + 1) % 4);
+    } else if (c == 'r' || c == 'R') {
+        Serial.println("[cmd] Reiniciando...");
+        delay(100);
+        ESP.restart();
     }
 }
 
 void RadioApp::changeStation(int8_t delta) {
+    uint8_t total = stationsCount();
+    if (total == 0) return;
     int16_t nxt = (int16_t)m_config.station() + delta;
-    if (nxt < 0) nxt = STATION_COUNT - 1;
-    if (nxt >= STATION_COUNT) nxt = 0;
+    if (nxt < 0) nxt = (int16_t)total - 1;
+    if (nxt >= (int16_t)total) nxt = 0;
     playStation((uint8_t)nxt);
 }
 
 void RadioApp::playStation(uint8_t idx) {
-    if (idx >= STATION_COUNT) return;
+    uint8_t total = stationsCount();
+    if (total == 0) return;
+    if (idx >= total) idx = 0;
 
-    const Station& st = STATIONS[idx];
+    const Station& st = stationGet(idx);
     m_config.setStation(idx);
 
-    m_display.renderStation(idx, STATION_COUNT_MAX, st.name);
+    m_display.renderStation(idx, total, st.name);
     m_display.setBufferPercent(0);
 
     m_audio.play(st.url);
@@ -419,25 +680,47 @@ void RadioApp::playStation(uint8_t idx) {
 void RadioApp::savePreset(uint8_t id) {
     if (id >= PRESET_COUNT) return;
     uint8_t curSt = m_config.station();
-    if (curSt >= STATION_COUNT) curSt = 0;
+    if (curSt >= stationsCount()) curSt = 0;
     m_config.setPreset(id, curSt);
     m_config.save();
-    m_display.showPresetSaved(id + 1, STATIONS[curSt].name);
+    m_display.showPresetSaved(id + 1, stationGet(curSt).name);
     m_audio.beepConfirm();
     Serial.printf("[preset] Memorizado Preset %u -> emisora %u (%s)\n",
-                  (unsigned)(id + 1), (unsigned)curSt, STATIONS[curSt].name);
+                  (unsigned)(id + 1), (unsigned)curSt, stationGet(curSt).name);
 }
 
 void RadioApp::recallPreset(uint8_t id) {
     if (id >= PRESET_COUNT) return;
     uint8_t stIdx = m_config.preset(id);
-    if (stIdx >= STATION_COUNT) stIdx = 0;
+    if (stIdx >= stationsCount()) stIdx = 0;
     Serial.printf("[preset] Cargando Preset %u -> emisora %u (%s)\n",
-                  (unsigned)(id + 1), (unsigned)stIdx, STATIONS[stIdx].name);
+                  (unsigned)(id + 1), (unsigned)stIdx, stationGet(stIdx).name);
     playStation(stIdx);
 }
 
 void RadioApp::syncVolume() {
     uint8_t vol = m_config.volume();
     m_audio.setVolume(vol);
+}
+
+void RadioApp::applyEqMode(uint8_t mode) {
+    m_eqMode = mode % 4;
+    switch (m_eqMode) {
+        case 0:
+            Serial.println("[cmd] EQ 0: Plana (OFF)");
+            m_audio.setTone(0, 0, 0);
+            break;
+        case 1:
+            Serial.println("[cmd] EQ 1: Calida suave (+4 / -2 / 0 dB)");
+            m_audio.setTone(4, -2, 0);
+            break;
+        case 2:
+            Serial.println("[cmd] EQ 2: Home Mini (+6 / -4 / +1 dB)");
+            m_audio.setTone(6, -4, 1);
+            break;
+        case 3:
+            Serial.println("[cmd] EQ 3: Graves fuerte (+6 / -6 / +2 dB)");
+            m_audio.setTone(6, -6, 2);
+            break;
+    }
 }

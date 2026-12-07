@@ -23,6 +23,7 @@ public:
         PresetSave3,
         PresetSave4,
         PresetSave5,
+        RescuePortal,
     };
 
     void begin();
@@ -37,6 +38,7 @@ private:
         uint8_t  pin;
         Event    ev;
         Event    longPressEv;
+        uint16_t longPressMs;
         bool     canRepeat;
         uint16_t repeatRateMs;
         bool     stable;

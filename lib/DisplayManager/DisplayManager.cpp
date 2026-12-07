@@ -696,3 +696,58 @@ void DisplayManager::showOtaError(const char* err) {
     m_disp.drawStr((128 - sw) / 2, 46, msg);
     m_disp.sendBuffer();
 }
+
+void DisplayManager::showRescueAp(const char* ssid, const char* ip) {
+    if (!m_present) return;
+    if (m_standby) {
+        m_disp.sleepOff();
+        m_disp.setContrast(255);
+        m_standby = false;
+    }
+    m_dirty = false;
+
+    m_disp.clearBuffer();
+    m_disp.drawRFrame(0, 0, 128, 64, 3);
+    m_disp.drawBox(2, 2, 124, 15);
+    m_disp.setDrawColor(0);
+    m_disp.setFont(u8g2_font_6x10_tr);
+    const char* hdr = "CONFIGURAR WIFI";
+    m_disp.drawStr((128 - m_disp.getStrWidth(hdr)) / 2, 13, hdr);
+    m_disp.setDrawColor(1);
+
+    char l1[32];
+    snprintf(l1, sizeof(l1), "Red: %s", ssid ? ssid : RESCUE_AP_SSID);
+    m_disp.drawStr((128 - m_disp.getStrWidth(l1)) / 2, 33, l1);
+
+    char l2[32];
+    snprintf(l2, sizeof(l2), "http://%s", ip ? ip : "192.168.4.1");
+    m_disp.drawStr((128 - m_disp.getStrWidth(l2)) / 2, 47, l2);
+
+    const char* l3 = "Pulsa OK para salir";
+    m_disp.drawStr((128 - m_disp.getStrWidth(l3)) / 2, 60, l3);
+    m_disp.sendBuffer();
+}
+
+void DisplayManager::showStatusMessage(const char* title, const char* line1, const char* line2) {
+    if (!m_present) return;
+    if (m_standby) {
+        m_disp.sleepOff();
+        m_disp.setContrast(255);
+        m_standby = false;
+    }
+    m_dirty = false;
+
+    m_disp.clearBuffer();
+    m_disp.setFont(u8g2_font_7x14B_tr);
+    if (title) {
+        m_disp.drawStr((128 - m_disp.getStrWidth(title)) / 2, 20, title);
+    }
+    m_disp.setFont(u8g2_font_6x10_tr);
+    if (line1) {
+        m_disp.drawStr((128 - m_disp.getStrWidth(line1)) / 2, 40, line1);
+    }
+    if (line2) {
+        m_disp.drawStr((128 - m_disp.getStrWidth(line2)) / 2, 54, line2);
+    }
+    m_disp.sendBuffer();
+}

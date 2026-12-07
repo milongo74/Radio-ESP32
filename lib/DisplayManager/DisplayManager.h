@@ -25,6 +25,8 @@ public:
     void showOtaProgress(unsigned int progress, unsigned int total);
     void showOtaSuccess();
     void showOtaError(const char* err);
+    void showRescueAp(const char* ssid, const char* ip);
+    void showStatusMessage(const char* title, const char* line1, const char* line2 = nullptr);
 
     void setWeather(bool valid, float temp, uint8_t condition);
     void setWeatherYecla(bool valid, float temp, uint8_t condition);

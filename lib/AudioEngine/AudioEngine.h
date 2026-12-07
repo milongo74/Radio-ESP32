@@ -22,6 +22,7 @@ public:
     void play(const char* url);
     void stop();
     void setVolume(uint8_t vol);
+    void setTone(int8_t low, int8_t mid, int8_t high);
     void beepConfirm();
 
     uint8_t volume()        { return m_volCache; }
@@ -30,14 +31,12 @@ public:
     uint32_t sampleRate()   { return m_rateCache; }
     uint32_t bufferFilled() { return m_bufFilledCache; }
     uint32_t bufferFree()   { return m_bufFreeCache; }
-    uint32_t dbgSamples()   { uint32_t v = m_audio.m_dbgSamples; m_audio.m_dbgSamples = 0; return v; }
-    int16_t  dbgPcmPeak()   { int16_t v = m_audio.m_dbgPcmPeak; m_audio.m_dbgPcmPeak = 0; return v; }
-    int16_t  dbgOutPeak()   { int16_t v = m_audio.m_dbgOutPeak; m_audio.m_dbgOutPeak = 0; return v; }
+    uint32_t dbgSamples()   { return 0; }
+    int16_t  dbgPcmPeak()   { return 0; }
+    int16_t  dbgOutPeak()   { return 0; }
 
     void setStateHandler(StateHandler h) { m_stateHandler = h; }
     void setInfoHandler(InfoHandler h)   { m_infoHandler = h; }
-
-    void setBufsize(int ram, int psram) { m_audio.setBufsize(ram, psram); }
 
     void handleInfoText(const char* text);
     void handleStationName(const char* name);
@@ -48,12 +47,8 @@ private:
     void taskLoop();
     void setState(State st);
     void performFadeOut();
-    void playConfirmBeepI2S();
-    void suspendI2S();
-    void resumeI2S();
 
-    Audio        m_audio;
-    bool         m_i2sStopped = false;
+    Audio*       m_audio = nullptr;
     State        m_state = State::Stopped;
     StateHandler m_stateHandler;
     InfoHandler  m_infoHandler;

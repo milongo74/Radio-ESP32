@@ -1,32 +1,40 @@
 # Radio por Internet DIY con ESP32-S3
 
-Radio streaming de sobremesa autónoma y de cero mantenimiento basada en **ESP32-S3 N16R8** (16 MB Flash Quad, 8 MB PSRAM Octal), reutilizando el chasis y transductor de un **Google Nest Mini**.
+Radio de streaming por Internet de sobremesa, autónoma y de cero mantenimiento, basada en **ESP32-S3 N16R8** (16 MB Flash Quad, 8 MB PSRAM Octal). Reutiliza el **conjunto acústico sellado de un Google Nest Mini (2ª generación)** integrado en una **caja de madera con panel frontal impreso en 3D (`165 × 136 mm`)**.
 
-Diseñada para un uso sencillo y directo: arranca en pocos segundos sintonizando la última emisora y volumen guardados, con interfaz de cruceta física de 5 direcciones, pantalla OLED con reloj, tiempo meteorológico y soporte para actualización inalámbrica (OTA).
+Diseñada para un uso cotidiano inmediato y fiable: arranca en modo reposo seguro tras cortes de luz, sintoniza la última emisora y volumen guardados, cuenta con **cruceta de navegación de 5 direcciones**, **barra de 5 memorias (*presets*) físicas**, pantalla **OLED de 1,3"** con reloj y meteorología dual (**Vigo / Yecla**), portal web de configuración y **actualizaciones OTA automáticas desde GitHub Releases** con *rollback* de seguridad.
 
 ---
 
 ## Hardware y Periféricos
 
-| Periférico | Módulo / Componente | Pines / Conexión |
+| Periférico | Módulo / Componente | Pines / Detalle de conexión |
 |---|---|---|
-| **MCU** | ESP32-S3-DevKitC-1 N16R8 | USB nativo (USB Serial/JTAG) |
-| **Audio I2S** | MAX98357A Clase D (Mono) | `BCLK=4`, `LRC=5`, `DIN=6` → Cono 4Ω Nest Mini (`OUT+`/`OUT-`) |
-| **Pantalla** | OLED SH1106 1.3" 128x64 I2C | `SDA=8`, `SCL=9` (addr `0x3C`, librería U8g2) |
-| **Botonera** | Cruceta física 5 direcciones | `UP=10` (Vol+), `DOWN=11` (Vol−), `OK=12` (Power/Standby), `PREV=1`, `NEXT=2` |
-| **Chasis / Botonera** | Soporte impreso en 3D | Modelos STL y generador en `hardware/` |
-| **Alimentación** | USB-C 5V 2A | Alimentación compartida / desacoplo en la línea de 5V |
+| **MCU** | ESP32-S3-DevKitC-1 N16R8 sobre placa de expansión con bornas | 16 MB Flash + 8 MB PSRAM Octal (240 MHz) |
+| **Audio I2S** | MAX98357A Clase D (Mono) | `BCLK=4`, `LRC=5`, `DIN=6`, `SD` al aire (recomendado: `VIN` para L=R mono), `GAIN` al aire (**9 dB**) |
+| **Transductor** | Cámara acústica completa Google Nest Mini (2ª Gen, 40 mm, 4 Ω) | Conectada a `OUT+`/`OUT-`; anclada al frontal con 4 bridas |
+| **Pantalla** | OLED SH1106 1.3" 128×64 I2C (4 pines) | `SDA=8`, `SCL=9` (`0x3C`, Software I2C con `U8g2`) |
+| **Cruceta (5 botones)** | Navegación y volumen (común a `GND`, `INPUT_PULLUP`) | `UP=10` (Vol+), `DOWN=11` (Vol−), `OK=12` (Standby / 8 s Portal WiFi), `PREV=1`, `NEXT=2` |
+| **Presets (5 botones)** | Memorias directas 1–5 (común a `GND`, `INPUT_PULLUP`) | `P1=38`, `P2=39`, `P3=40`, `P4=41`, `P5=42` (corta: cargar / >2 s: guardar) |
+| **Chasis y Soportes** | Caja de madera + frontal y soportes impresos en PLA | Frontal `165 × 136 × 3 mm` y generadores paramétricos en `hardware/` |
+| **Alimentación** | Fuente 5 V / 2 A cableada **en estrella** | Ramal directo al MAX98357A (**470 µF + 100 nF** soldados en `VIN–GND`) y ramal independiente al ESP32-S3 |
+
+> **Estado físico actual:** Electrónica, frontal 3D, botoneras, pantalla y conjunto acústico validados en banco de pruebas (cableado de señal mediante jumpers Dupont), pendientes del ensamblaje mecánico final en la caja de madera.
 
 ---
 
 ## Características Principales
 
-* **Audio Streaming Robusto**: Decodificación de streams MP3, AAC y FLAC mediante búferes optimizados en PSRAM Octal de 8 MB.
-* **Persistencia NVS**: Emisora y volumen se guardan en memoria flash no volátil tras 1 segundo de inactividad (protección de ciclos de escritura).
-* **Wi-Fi con Roaming Inteligente**: Escaneo automático de nodos del mismo SSID para conectarse siempre al BSSID con mejor señal RSSI y migración transparente.
-* **Reloj y Clima**: Sincronización horaria automática por **NTP** (hora peninsular con cambio estacional) y consulta periódica del tiempo a través de **Open-Meteo** (Vigo / Yecla).
-* **Actualización OTA**: Permite reprogramar el firmware de forma inalámbrica a través de la red local (puerto `3232`, hostname `radio-esp32`).
-* **Seguridad de Credenciales**: Las claves Wi-Fi se gestionan fuera del repositorio en `include/secrets.h` (aislado mediante `.gitignore`).
+* **Motor de Audio Aislado (Dual-Core)**: Decodificación MP3, AAC y HLS (`m3u8`) en una tarea FreeRTOS dedicada en el Core 0 apoyada en 8 MB de PSRAM Octal, con cola no bloqueante, transiciones *anti-pop* (fundidos digitales suaves) y autorreconexión ante cortes de CDN.
+* **5 Memorias Físicas (*Presets*)**: Pulsación corta para sintonizar al instante (incluso despertando desde Standby); pulsación larga (> 2 s) para memorizar la emisora actual con confirmación en pantalla OLED y doble tono sinusoidal generado por I2S.
+* **Interfaz OLED con Protección Anti-*Burn-in***:
+  * **En reproducción**: Indicador `n/N`, nombre de emisora centrado, hora local y clima actual de Vigo con iconos día/noche.
+  * **En reposo (Standby)**: Brillo atenuado, **4 diseños rotativos** cada 2 minutos (reloj digital vertical o reloj analógico con segundero alternando izquierda/derecha junto al panel meteorológico dual **Vigo + Yecla**) y **apagado nocturno automático** de pantalla entre las `01:00` y las `06:00`.
+* **Wi-Fi con *Roaming* Inteligente y Portal de Rescate**: Escaneo multicanal para fijar el nodo (BSSID) con mejor RSSI, migración automática si la señal cae de `-63 dBm` y punto de acceso cautivo (`Radio-Config`) si no hay red tras 2 minutos o al mantener `OK` durante 8 segundos.
+* **Gestión Remota Cero Mantenimiento**:
+  * **Pull OTA desde GitHub Releases**: Comprobación periódica en Standby de `version.json` con descarga HTTPS, barra de progreso en OLED y **rollback automático** si el nuevo firmware falla al arrancar o no conecta a Wi-Fi.
+  * **Lista de Emisoras Dinámica (`stations.json`)**: Sincronización remota desde GitHub hacia `LittleFS` sin necesidad de recompilar el firmware (con lista de respaldo de 20 emisoras embebida).
+  * **Panel Web Local (`http://radio-esp32.local/`)**: Estado en tiempo real, configuración Wi-Fi, subida manual de `.bin` por navegador y disparo de sincronización remota.
 
 ---
 
@@ -34,22 +42,28 @@ Diseñada para un uso sencillo y directo: arranca en pocos segundos sintonizando
 
 ```text
 include/
-  config.h             → Pines, temporizaciones y configuración general
-  secrets.example.h    → Plantilla pública para credenciales Wi-Fi
-  secrets.h            → (Privado) Credenciales reales de red
+  config.h                  → Pines, temporizaciones, URLs remotas y parámetros globales
+  secrets.example.h         → Plantilla pública para credenciales Wi-Fi de respaldo
+  secrets.h                 → (Privado, ignorado por git) Credenciales Wi-Fi locales
 src/
-  main.cpp             → Punto de entrada
-  RadioApp.cpp / .h    → Bucle principal y orquestación de servicios
+  main.cpp                  → Punto de entrada y diagnóstico de motivo de reset
+  RadioApp.{h,cpp}          → Orquestador principal (Wi-Fi, roaming, UI, audio, OTA, comandos serie)
 lib/
-  AudioEngine/         → Wrapper de ESP32-audioI2S con gestión de búferes
-  DisplayManager/      → Control de pantalla OLED SH1106 con U8g2
-  InputController/     → Gestión de pulsadores, debounce y auto-repetición
-  ConfigStorage/       → Persistencia en Preferences / NVS
-  Stations/            → Lista de emisoras preconfiguradas
-  WeatherService/      → Cliente HTTP ligero y parseo JSON de Open-Meteo
+  AudioEngine/              → Tarea FreeRTOS en Core 0, cola de comandos, anti-pop, beeps I2S y EQ
+  ConfigStorage/            → Persistencia en NVS (emisora, volumen, 5 presets, Wi-Fi, flags OTA)
+  DisplayManager/           → Interfaz OLED SH1106 (reproducción, 4 caras standby, iconos clima, OTA)
+  ESP32-audioI2S/           → Librería de decodificación MP3/AAC/FLAC/HLS vendorizada
+  InputController/          → Lectura de 10 botones con debounce, repetición continua y pulsación larga
+  RemoteOta/                → Cliente HTTPS Pull OTA contra GitHub Releases y control de rollback
+  Stations/                 → Gestor de emisoras en LittleFS (/stations.json) y sincronización remota
+  WeatherService/           → Cliente Open-Meteo (Vigo y Yecla, orto/ocaso, caducidad 2 h)
+  WebPortal/                → Servidor HTTP (puerto 80) y portal cautivo DNS de rescate
 hardware/
-  generar_stl_botonera.py → Generador OpenSCAD del soporte
-  *.stl                   → Modelos 3D listos para impresión
+  generar_stl_frontal.py    → Generador paramétrico Manifold3D del frontal (165 × 136 × 3 mm)
+  generar_stl_botonera*.py  → Generadores de soportes traseros para la cruceta de 5 botones
+  generar_stl_presets*.py   → Generadores de soportes traseros para la barra de 5 presets
+  *.stl                     → Modelos 3D listos para impresión
+stations.json               → Catálogo maestro de 20 emisoras sincronizable en remoto
 ```
 
 ---
@@ -57,19 +71,19 @@ hardware/
 ## Compilación y Carga (PlatformIO)
 
 ```bash
-# 1. Configurar credenciales (si es la primera vez que se clona)
+# 1. Configurar credenciales Wi-Fi por defecto (primera vez)
 cp include/secrets.example.h include/secrets.h
-# Editar include/secrets.h con tu SSID y contraseña WiFi
+# Editar include/secrets.h con tu SSID y contraseña (también configurable vía portal web)
 
-# 2. Compilar
+# 2. Compilar firmware
 pio run
 
-# 3. Flashear por cable USB
+# 3. Flashear por cable USB (UART)
 pio run -t upload
 
-# 4. Monitor serie (115200 baudios)
+# 4. Abrir monitor serie (115200 baudios)
 pio device monitor
 
-# 5. O flashear por OTA (inalámbrico, una vez conectada a la red)
-pio run -t upload --upload-port 192.168.0.X
+# 5. O actualizar inalámbricamente por red local (ArduinoOTA)
+pio run -e esp32-s3-n16r8-ota -t upload
 ```

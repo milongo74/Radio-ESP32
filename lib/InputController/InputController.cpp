@@ -3,19 +3,19 @@
 #include "../../include/config.h"
 
 void InputController::begin() {
-    // 5 botones de navegación (cruceta)
-    m_btns[0] = {PIN_BTN_UP,   Event::VolUp,         Event::None,        true,  BTN_REPEAT_RATE_VOL_MS,     HIGH, 0, 0, 0, false, false};
-    m_btns[1] = {PIN_BTN_DOWN, Event::VolDown,       Event::None,        true,  BTN_REPEAT_RATE_VOL_MS,     HIGH, 0, 0, 0, false, false};
-    m_btns[2] = {PIN_BTN_OK,   Event::EncoderClick,  Event::None,        false, 0,                          HIGH, 0, 0, 0, false, false};
-    m_btns[3] = {PIN_BTN_PREV, Event::PrevStation,   Event::None,        true,  BTN_REPEAT_RATE_STATION_MS, HIGH, 0, 0, 0, false, false};
-    m_btns[4] = {PIN_BTN_NEXT, Event::NextStation,   Event::None,        true,  BTN_REPEAT_RATE_STATION_MS, HIGH, 0, 0, 0, false, false};
+    // 5 botones de navegación (cruceta). OK largo (8s) abre/cierra el portal WiFi de rescate
+    m_btns[0] = {PIN_BTN_UP,   Event::VolUp,         Event::None,         0,                  true,  BTN_REPEAT_RATE_VOL_MS,     HIGH, 0, 0, 0, false, false};
+    m_btns[1] = {PIN_BTN_DOWN, Event::VolDown,       Event::None,         0,                  true,  BTN_REPEAT_RATE_VOL_MS,     HIGH, 0, 0, 0, false, false};
+    m_btns[2] = {PIN_BTN_OK,   Event::EncoderClick,  Event::RescuePortal, BTN_RESCUE_HOLD_MS, false, 0,                          HIGH, 0, 0, 0, false, false};
+    m_btns[3] = {PIN_BTN_PREV, Event::PrevStation,   Event::None,         0,                  true,  BTN_REPEAT_RATE_STATION_MS, HIGH, 0, 0, 0, false, false};
+    m_btns[4] = {PIN_BTN_NEXT, Event::NextStation,   Event::None,         0,                  true,  BTN_REPEAT_RATE_STATION_MS, HIGH, 0, 0, 0, false, false};
 
     // 5 botones de presets (GPIO 38-42): pulsación corta = cargar, pulsación larga (>2s) = memorizar
-    m_btns[5] = {PIN_PRESET_1, Event::PresetRecall1, Event::PresetSave1, false, 0,                          HIGH, 0, 0, 0, false, false};
-    m_btns[6] = {PIN_PRESET_2, Event::PresetRecall2, Event::PresetSave2, false, 0,                          HIGH, 0, 0, 0, false, false};
-    m_btns[7] = {PIN_PRESET_3, Event::PresetRecall3, Event::PresetSave3, false, 0,                          HIGH, 0, 0, 0, false, false};
-    m_btns[8] = {PIN_PRESET_4, Event::PresetRecall4, Event::PresetSave4, false, 0,                          HIGH, 0, 0, 0, false, false};
-    m_btns[9] = {PIN_PRESET_5, Event::PresetRecall5, Event::PresetSave5, false, 0,                          HIGH, 0, 0, 0, false, false};
+    m_btns[5] = {PIN_PRESET_1, Event::PresetRecall1, Event::PresetSave1,  BTN_LONG_PRESS_MS,  false, 0,                          HIGH, 0, 0, 0, false, false};
+    m_btns[6] = {PIN_PRESET_2, Event::PresetRecall2, Event::PresetSave2,  BTN_LONG_PRESS_MS,  false, 0,                          HIGH, 0, 0, 0, false, false};
+    m_btns[7] = {PIN_PRESET_3, Event::PresetRecall3, Event::PresetSave3,  BTN_LONG_PRESS_MS,  false, 0,                          HIGH, 0, 0, 0, false, false};
+    m_btns[8] = {PIN_PRESET_4, Event::PresetRecall4, Event::PresetSave4,  BTN_LONG_PRESS_MS,  false, 0,                          HIGH, 0, 0, 0, false, false};
+    m_btns[9] = {PIN_PRESET_5, Event::PresetRecall5, Event::PresetSave5,  BTN_LONG_PRESS_MS,  false, 0,                          HIGH, 0, 0, 0, false, false};
 
     for (uint8_t i = 0; i < BTN_COUNT; i++) {
         pinMode(m_btns[i].pin, INPUT_PULLUP);
@@ -56,7 +56,8 @@ void InputController::update() {
 
             if (b.stable == LOW) {
                 if (b.longPressEv != Event::None) {
-                    if (!b.longPressFired && (now - b.pressTime) >= BTN_LONG_PRESS_MS) {
+                    uint16_t threshold = b.longPressMs ? b.longPressMs : BTN_LONG_PRESS_MS;
+                    if (!b.longPressFired && (now - b.pressTime) >= threshold) {
                         b.longPressFired = true;
                         push(b.longPressEv);
                     }

@@ -2,271 +2,194 @@
 
 ## Descripción del proyecto
 
-Radio de streaming por Internet basada en **ESP32-S3 N16R8** (16 MB Flash Quad, 8 MB PSRAM Octal). Reproduce emisoras de radio en MP3/AAC por I2S hacia un amplificador **MAX98357A**, con **OLED SH1106 1.3" 128x64 (I2C)**, **5 pulsadores físicos** y **persistencia en NVS** (emisora + volumen). Durante la fase de pruebas el control principal es el **puerto serie (teclado)** y hay elementos hardware cableados que se están validando por separado.
+Radio de streaming por Internet de sobremesa, autónoma y de cero mantenimiento, basada en **ESP32-S3 N16R8** (16 MB Flash Quad, 8 MB PSRAM Octal). Reproduce emisoras de radio en MP3, AAC y HLS (`m3u8`) por I2S hacia un amplificador **MAX98357A** conectado al **módulo acústico sellado completo de un Google Nest Mini (2ª generación, 40 mm, 4 Ω)**. Cuenta con pantalla **OLED SH1106 1.3" 128×64 (I2C)**, **10 pulsadores físicos** (cruceta de 5 direcciones + barra de 5 *presets*), portal web local / AP cautivo de rescate, **actualización Pull OTA desde GitHub Releases con *rollback***, sincronización remota de emisoras en `LittleFS` y **caja de madera con frontal impreso en 3D (`165 × 136 × 3 mm`)**.
 
-## Hardware (estado actual)
+---
 
-| Componente | Detalle |
+## Hardware (estado actual — banco pre-ensamblaje)
+
+| Componente | Detalle actual |
 |---|---|
-| MCU | ESP32-S3 N16R8 DevKitC-1 — USB nativo (USB Serial/JTAG), sin chip USB-UART |
-| Alimentación | 5V USB (alimenta directamente MAX98357A vía VIN) |
-| Amplificador | MAX98357A — BCLK/LRC/DIN por I2S, mono, salida OUT+/OUT− |
-| Altavoz | Conectado a OUT+ / OUT− del MAX98357A |
-| Pantalla | OLED SH1106 1.3" 128x64 4 pines (Software I2C, pines 8/9, U8g2). **Operativo y validado** |
-| Botones | **5 pulsadores** (vol+, vol−, power/OK, prev, next), común a GND, pull-up interno. **Operativos y validados** |
-| Fuente del amplificador | Compartida con la placa (USB) — fuente aparte 2A+ pendiente de probar |
+| **MCU** | ESP32-S3 N16R8 DevKitC-1 montado sobre placa base de expansión con bornas de tornillo y doble hilera de pines |
+| **Alimentación** | Fuente **5 V / 2 A** cableada **en estrella**: un par de cables directo desde la fuente al MAX98357A y otro par independiente a la placa ESP32-S3 |
+| **Desacoplo del amplificador** | **Electrolítico de 470 µF + cerámico de 100 nF** soldados directamente sobre `VIN–GND` del MAX98357A |
+| **Amplificador** | MAX98357A — `BCLK`/`LRC`/`DIN` por I2S (actualmente mediante cables Dupont en banco), `SD` a `VIN`, **`GAIN` al aire (9 dB)** |
+| **Transductor acústico** | Conjunto acústico sellado completo de **Google Nest Mini (2ª Gen)** (cono 40 mm, 4 Ω en su cámara original), conectado por par rojo/negro a las bornas `OUT+`/`OUT−` del MAX98357A |
+| **Pantalla** | OLED SH1106 1.3" 128×64 de 4 pines (`U8g2` Software I2C en GPIO 8/9). **Operativa y validada** |
+| **Controles físicos (10 botones)** | **Cruceta de 5 direcciones** (montada ya en las torretas traseras del frontal 3D) + **barra de 5 *presets*** (montada en su soporte impreso 3D), todos con común a `GND` y `INPUT_PULLUP` interno. **Operativos y validados** |
+| **Mueble y soportes 3D** | Caja de madera mecanizada + panel frontal blanco impreso en PLA (`165 × 136 × 3 mm`, pared antitransparencia de 1,4 mm y 4 orejetas traseras para bridas del Nest Mini). Pendiente de ensamblar todo el conjunto dentro de la caja |
+
+---
 
 ## Mapeado de pines (`include/config.h`)
 
-| Señal | GPIO |
+| Señal | GPIO / Conexión | Notas |
+|---|---|---|
+| I2S BCLK | `4` | Reloj de bit I2S |
+| I2S LRC | `5` | Word Select / Left-Right Clock |
+| I2S DIN (DOUT) | `6` | Datos PCM hacia MAX98357A |
+| I2S SD_MODE | **Al aire (flotante)** | *Estado real actual.* Para mono L=R lo habitual es fijarlo a `VIN` (canal izquierdo); dejarlo definido evita estados ambiguos según el breakout. |
+| I2S GAIN | **Sin conectar (9 dB)** | Tabla real datasheet MAX98357A: `100k→GND`=15 dB · `GND`=12 dB · **Flotante=9 dB** · `VIN`=6 dB · `100k→VIN`=3 dB |
+| OLED SCL | `9` | Software I2C (`U8G2_SH1106_128X64_NONAME_F_SW_I2C`) |
+| OLED SDA | `8` | Dirección `0x3C` (vista frontal conector arriba, izq→der: `1:VDD→3V3`, `2:GND`, `3:SCK→9`, `4:SDA→8`) |
+| Cruceta UP (Vol+) | `10` | Repetición rápida continua (retardo 280 ms, cadencia 65 ms ≈ 15 pasos/s) |
+| Cruceta DOWN (Vol−) | `11` | Repetición rápida continua (cadencia 65 ms) |
+| Cruceta OK (Power / Rescate) | `12` | Pulsación corta: Standby / Wake · **Mantener 8 s**: abre/cierra portal Wi-Fi `Radio-Config` |
+| Cruceta PREV (Emisora −) | `1` | Repetición cadenciada (650 ms); despierta de Standby |
+| Cruceta NEXT (Emisora +) | `2` | Repetición cadenciada (650 ms); despierta de Standby |
+| Preset 1 .. 5 | `38, 39, 40, 41, 42` | Libres de PSRAM Octal. Pulsación corta: cargar emisora · **Pulsación larga (> 2 s)**: memorizar con aviso OLED + doble tono I2S |
+
+---
+
+## Firmware y Arquitectura de Software
+
+Build: **PlatformIO**, `pioarduino/platform-espressif32` **`54.03.21-2`** (**Arduino Core 3.2.1 / ESP-IDF 5.4**), placa `esp32-s3-devkitc1-n16r8`, CPU 240 MHz, `qio_opi` (16 MB Flash Quad + 8 MB PSRAM Octal), particiones `default_16MB.csv`, versión `FW_VERSION "1.0.0"`.
+
+Librerías externas (`platformio.ini`):
+- `schreibfaul1/ESP32-audioI2S` **`v3.4.4`** — decodificación MP3/AAC/`libfaad2` (HE-AAC + SBR)/FLAC/OPUS/HLS, driver moderno `i2s_std`, volumen logarítmico de alta resolución y filtros IIR en `float32`
+- `olikraus/U8g2@~2.36.0` — renderizado gráfico OLED SH1106
+- `bblanchon/ArduinoJson@^7.0.0` — parseo de Open-Meteo, `stations.json` y manifiesto OTA `version.json`
+
+### Módulos del proyecto
+
+| Ruta | Responsabilidad |
 |---|---|
-| I2S BCLK | 4 |
-| I2S LRC | 5 |
-| I2S DIN (DOUT) | 6 |
-| I2S SD (shutdown) | `VIN` (activo) |
-| I2S GAIN | sin conectar (≈ 9 dB) / probado también a GND (≈ 3 dB) |
-| OLED SCL | 9 |
-| OLED SDA | 8 |
-| OLED addr | `0x3C` (4 pines: VDD→3V3, GND, SCK→9, SDA→8) |
-| Botón vol+ (UP) | 10 |
-| Botón vol− (DOWN) | 11 |
-| Botón power/standby (OK) | 12 |
-| Botón emisora anterior (PREV) | 1 |
-| Botón siguiente emisora (NEXT) | 2 |
-| WiFi | SSID `BEIRADOMAR` (credencial en `config.h`) |
+| `src/main.cpp` | Arranque, neutralización en enlace de `esp_brownout_init` (`-Wl,--wrap=esp_brownout_init`), registro de `esp_reset_reason()` y bucle principal de `RadioApp` |
+| `src/RadioApp.{h,cpp}` | Orquestador: Wi-Fi con *roaming* BSSID, máquina de standby, eventos de entrada, comandos serie, coordinación de OTA local/remoto y telemetría `[beat]` cada 5 s |
+| `lib/AudioEngine/` | Construcción diferida de `Audio` en `begin()`, tarea de red (`audioplay`, prioridad 1 en **Core 0**) + tarea interna de decodificación/I2S (`PeriodicTask` fijada al **Core 1**), cola no bloqueante (`xQueueCreate(10)`), fundidos *anti-pop*, volumen logarítmico (`setVolume(vol, 1)`) y control de EQ (`setTone`) |
+| `lib/InputController/` | Máquina de estados para **10 botones** con *debounce* (30 ms), auto-repetición diferenciada y detección de pulsación larga (2 s para *presets*, 8 s en `OK` para rescate Wi-Fi) |
+| `lib/DisplayManager/` | Interfaz OLED SH1106: vista de reproducción, *overlays* de volumen y *preset* guardado, pantallas de progreso OTA/AP cautivo, **4 caras rotativas en Standby** (ciclo de 8 min, cambio cada 120 s) y **apagado nocturno (`01:00–06:00`)** |
+| `lib/WeatherService/` | Consulta HTTP única multicoordenada a Open-Meteo cada 15 min para **Vigo** (`42.2328, -8.7226`) y **Yecla** (`38.6136, -1.1144`), extrayendo temperatura, código WMO y horas exactas de orto/ocaso para iconos diurnos/nocturnos (caducidad a las 2 h) |
+| `lib/ConfigStorage/` | Persistencia en NVS (`Preferences`, diferida 1 s): emisora, volumen, array de 5 *presets*, credenciales Wi-Fi personalizadas (con *fallback* a `include/secrets.h`) y contadores de validación post-OTA |
+| `lib/Stations/` | Catálogo de hasta `32` emisoras cargado desde `LittleFS` (`/stations.json`) con respaldo de 20 emisoras compilado en flash y sincronización HTTPS desde GitHub (`main/stations.json`) |
+| `lib/RemoteOta/` | Actualización Pull OTA contra GitHub Releases (`version.json` semver + descarga HTTPS de `.bin`) y guardián de **rollback automático** (`esp_ota_set_boot_partition`) tras 3 arranques fallidos o 3 min sin Wi-Fi post-OTA |
+| `lib/WebPortal/` | Servidor web en puerto `80` (`http://radio-esp32.local/`) + portal cautivo DNS en modo AP (`Radio-Config`): estado con frecuencia de audio (`Hz`), **selector de EQ en tiempo real (`EQ 0..3`)**, escaneo y guardado de Wi-Fi, subida manual de firmware `.bin` por navegador, sincronización de emisoras y comprobación OTA |
+| `hardware/` | Scripts Python (`manifold3d` + `trimesh`) y STLs verificados del frontal `165 × 136 × 3 mm` y soportes de cruceta y barra de *presets* (variantes PCB plana 1,6 mm y Dupont) |
+| `.github/workflows/` | `release-firmware.yml`: compilación automática en GitHub Actions al publicar tags `v*`, generando `firmware.bin` y `version.json` en GitHub Releases |
 
-## Firmware
+---
 
-Build: **PlatformIO**, Framework Arduino, placa `esp32-s3-devkitc-1`, CPU 240 MHz,
-`qio_opi` para 16 MB Flash + 8 MB PSRAM, particiones `default_16MB.csv`.
+### Emisoras configuradas actualmente (`stations.json` — 20 emisoras)
 
-Librerías:
-- `esphome/ESP32-audioI2S@^2.3.0` (decodificación MP3/AAC/FLAC, salida I2S)
-- `olikraus/U8g2@~2.36.0` (pantalla OLED)
-- `bblanchon/ArduinoJson@^7.0.0` (parseo ligero de la respuesta de Open-Meteo)
-
-### Estructura
-
-| Archivo | Contenido |
-|---|---|
-| `src/main.cpp` | Bucle principal: imprime motivo de reset (`esp_reset_reason()`) y arranca `RadioApp` |
-| `src/RadioApp.{h,cpp}` | Orquestador: WiFi, audio, config, UI, comandos serie, standby, reloj y clima |
-| `lib/AudioEngine/` | **Refactorizado a tarea de audio separada** (audio en core 0, UI en core 1, cola de comandos no-bloqueante) |
-| `lib/InputController/` | 5 botones con debounce (25 ms), auto-repetición continua diferenciada |
-| `lib/DisplayManager/` | OLED SH1106/U8g2 — Software I2C (`SW_I2C`), iconos climáticos 8x8, reloj grande en standby |
-| `lib/WeatherService/` | Cliente Open-Meteo HTTP (Vigo), refresco cada 15m / forzado en standby, caducidad a las 2h |
-| `lib/ConfigStorage/` | Persistencia NVS de emisora y volumen |
-| `lib/Stations/` | Lista de emisoras y URLs |
-| `include/config.h` | Pines, WiFi, coordenadas clima, parámetros de comportamiento |
-
-### Arquitectura de audio actual (refactor aplicado)
-
-- La librería `ESP32-audioI2S` corre en una **tarea FreeRTOS dedicada (`audioplay`) en el core 0**, prioridad 2.
-- El loop principal (`RadioApp::loop()`, core 1) nunca llama a `m_audio.loop()`; no se bloquea con SSL/redirects/buffering.
-- `play()`, `stop()` y `setVolume()` **no son bloqueantes**: encolan mensajes en una cola `xQueueCreate(10)`, timeout 0.
-- La tarea refresca caches (`isRunning`, `sampleRate`, `bufferFilled`, `volume`) que el loop principal lee para el beat y la UI.
-
-### Emisoras configuradas (20)
-
-| # | Emisora | URL / Servidor | Tipo / Ámbito |
+| # | Emisora | Stream / Formato | Ámbito |
 |---|---|---|---|
-| 0 | SER Radio Vigo | `SER_ASO_VIGOAAC.aac` (StreamTheWorld) | **Default**, Generalista / Local Vigo |
-| 1 | Onda Cero Vigo | `OC_VIGOAAC.aac` (StreamTheWorld) | Generalista / Local Vigo |
-| 2 | Radio Galega | `playlist.m3u8` (CRTVG Flumotion HLS) | Autonómica Galicia |
-| 3 | Son Galicia Radio | `playlist.m3u8` (CRTVG Flumotion HLS) | Música tradicional y folk gallego |
-| 4 | Radio Nacional Galicia | `rne1/gal/mp3/high` (RTVE Dispatcher) | Pública / Desconexión Galicia |
-| 5 | COPE Vigo | `copesedes/vigo.mp3` (Flumotion MP3) | Generalista / Local Vigo |
-| 6 | Radio 5 Galicia | `rne5/lcg/mp3/high` (RTVE Dispatcher) | Información continua / Galicia |
-| 7 | Europa FM Vigo | `EFM_VIGOAAC.aac` (StreamTheWorld) | Pop-Rock / Desconexión Vigo |
-| 8 | LOS40 Vigo | `LOS40_ASO_VIGOAAC.aac` (StreamTheWorld) | Pop actual / Desconexión Vigo |
-| 9 | LOS40 Classic Vigo | `LOS40CL_ASO_VIGO.mp3` (StreamTheWorld) | Éxitos 80s/90s / Desconexión Vigo |
-| 10 | Cadena Dial | `CADENADIALAAC.aac` (StreamTheWorld) | Pop en español |
-| 11 | Kiss FM Galicia | `server8.emitironline.com:18394/stream` | Adult Contemporary / Galicia |
-| 12 | Melodía FM | `MELODIAFMAAC.aac` (StreamTheWorld) | Pop melódico / Éxitos 70s-90s |
-| 13 | Cadena 100 | `cope/cadena100.mp3` (Flumotion) | Pop y variedades |
-| 14 | Radio Galega Música | `playlist.m3u8` (CRTVG Flumotion HLS) | Musical autonómica |
-| 15 | SomaFM Groove Salad | `groovesalad-128-mp3` (Icecast) | Ambient / Chillout (sin publi) |
-| 16 | Radio Swiss Jazz | `rsj/mp3_128` (SRG SSR) | Jazz suizo (sin publi) |
-| 17 | Radio Swiss Classic | `rsc_de/mp3_128` (SRG SSR) | Clásica suiza (sin publi) |
-| 18 | FIP Radio France | `fip-midfi.mp3` (Radio France) | Ecléctica / Jazz / Soul (sin publi) |
-| 19 | RNE Radio 3 | `rner3/main/mp3/high` (RTVE Dispatcher) | Cultura y música alternativa RTVE |
+| 1 (idx 0) | **SER Radio Vigo** | `SER_ASO_VIGO.mp3` (StreamTheWorld) | **Por defecto**, Generalista / Local Vigo |
+| 2 (idx 1) | Onda Cero Vigo | `OC_VIGOAAC.aac` (StreamTheWorld) | Generalista / Local Vigo |
+| 3 (idx 2) | Radio Galega | `playlist.m3u8` (CRTVG HLS) | Autonómica Galicia |
+| 4 (idx 3) | Son Galicia Radio | `playlist.m3u8` (CRTVG HLS) | Música tradicional gallega |
+| 5 (idx 4) | Radio Nacional Galicia | `rne1/gal/aac/high` (RTVE AAC) | Pública / Desconexión Galicia |
+| 6 (idx 5) | COPE Vigo | `copesedes/vigo.mp3` (Flumotion) | Generalista / Local Vigo |
+| 7 (idx 6) | Radio 5 Galicia | `rne5/lcg/aac/high` (RTVE AAC) | Noticias 24 h / Galicia |
+| 8 (idx 7) | Europa FM Vigo | `EFM_VIGOAAC.aac` (StreamTheWorld) | Pop-Rock / Vigo |
+| 9 (idx 8) | LOS40 Vigo | `LOS40_ASO_VIGO.mp3` (StreamTheWorld) | Éxitos actuales / Vigo |
+| 10 (idx 9) | LOS40 Classic Vigo | `LOS40CL_ASO_VIGO.mp3` (StreamTheWorld) | Clásicos 80s-90s / Vigo |
+| 11 (idx 10) | Cadena Dial | `CADENADIAL.mp3` (StreamTheWorld) | Pop en español |
+| 12 (idx 11) | Kiss FM Galicia | `server8.emitironline.com:18394/stream` | Adult Contemporary / Galicia |
+| 13 (idx 12) | Melodía FM | `MELODIA_FMAAC.aac` (StreamTheWorld) | Pop melódico 70s-90s |
+| 14 (idx 13) | Cadena 100 | `flucast09.../cope/cadena100.mp3` (directo) | Pop y variedades |
+| 15 (idx 14) | Radio Galega Música | `playlist.m3u8` (CRTVG HLS) | Musical autonómica |
+| 16 (idx 15) | Radiolé | `RADIOLE.mp3` (StreamTheWorld) | Música española / Copla / Rumba |
+| 17 (idx 16) | Radio Swiss Jazz | `rsj/aac/192` (SRG SSR AAC 192k) | Jazz sin publicidad |
+| 18 (idx 17) | Radio Swiss Classic | `rsc_de/aac/192` (SRG SSR AAC 192k) | Clásica sin publicidad |
+| 19 (idx 18) | FIP Radio France | `fip-hifi.aac` (Radio France AAC HiFi) | Ecléctica / Jazz / Soul sin publi |
+| 20 (idx 19) | SomaFM Groove Salad | `groovesalad-128-aac` (Icecast AAC 128k) | Ambient / Chillout sin publi |
 
-### Comportamiento
+---
 
-- Arranque: WiFi sin power-save (`WiFi.setSleep(false)`), conecta y arranca la emisora por defecto (Onda Cero Vigo).
-- Streams AAC vía StreamTheWorld (payload `audio/aacp`, acaban redirigiendo a `live.streamtheworld.com:443` por HTTPS) y MP3 vía icecast directo.
-- En standby solo se interrumpe el audio; el standby se entra/sale con la tecla `s` o el botón OK. Desde este build, **`n`/`p` también salen del standby** y cambian de emisora.
-- Configuración (emisora + volumen) persistida en NVS.
-
-### Comandos serie (modo pruebas)
+### Comandos por puerto serie (115200 baudios)
 
 | Tecla | Acción |
 |---|---|
-| `+` | Subir volumen (persiste en NVS) |
-| `-` | Bajar volumen |
-| `n` | Siguiente emisora (saca de standby) |
-| `p` | Emisora anterior (saca de standby) |
-| `s` | Standby / reanudar |
+| `+` / `-` | Subir / bajar volumen (`0..21`, persiste en NVS tras 1 s) |
+| `n` / `p` | Siguiente / anterior emisora (despierta si estaba en Standby) |
+| `1` .. `5` | Cargar *preset* 1 .. 5 (despierta si estaba en Standby) |
+| `s` | Alternar Standby / reproducción |
+| `e` | Rotar modo de ecualización (`0`: Plana por defecto · `1`: Cálida `+4/-2/0` · `2`: Home Mini `+6/-4/+1` · `3`: Graves fuerte `+6/-6/+2`) |
+| `u` | Forzar comprobación inmediata de actualización Pull OTA en GitHub Releases |
+| `l` | Forzar sincronización inmediata de `stations.json` desde GitHub hacia `LittleFS` |
+| `w` | Abrir / cerrar manualmente el portal cautivo Wi-Fi de rescate (`Radio-Config`) |
+| `r` | Reiniciar el ESP32-S3 |
 
-### Parámetros de comportamiento (`config.h`)
+---
 
-- `VOLUME_STEPS` 21 (0–20), `DEFAULT_VOLUME` 8, `DEFAULT_STATION` 1
-- `STATION_COUNT_MAX` 7
-- Antirrebote cambio de emisora 1200 ms; escritura NVS 1000 ms; overlay de volumen 2000 ms
+## Estado actual (07/12/2026)
 
-## Estado actual (10/10/2026)
+**Funcionando y confirmado:**
+- **Electrónica completa operativa en banco de pruebas** (verificada antes de cerrar en la caja de madera): ESP32-S3 sobre base de bornas, OLED SH1106, cruceta de 5 botones ya fijada al frontal 3D impreso, barra de 5 *presets* en su soporte 3D, conjunto acústico del Nest Mini 2ª Gen y fuente de 5 V / 2 A cableada en estrella con condensadores de 470 µF + 100 nF soldados en el MAX98357A.
+- **Audio dual-core sin bloqueos ni *pops***: tarea en Core 0 con hasta 6 pasadas de `m_audio.loop()` por tick para vaciar rápido la ventana TCP, fundidos suaves de entrada/salida, tono de confirmación I2S al guardar *presets* y reconexión automática cada 2 s si cae el stream.
+- **Pantalla OLED con protección anti-*burn-in* en Standby**: rotación cada 120 s entre 4 caras (`a1`–`d1`: reloj digital vertical o analógico con segundero a izquierda/derecha + columna meteorológica fija **Vigo y Yecla**), contraste reducido a `25` y apagado total del panel (`setPowerSave(1)`) de `01:00` a `06:00`.
+- **Ecosistema OTA y administración**: portal web local, AP cautivo automático a los 2 min sin Wi-Fi, *roaming* inteligente entre puntos de acceso del mismo SSID, sincronización remota de emisoras en `LittleFS` y Pull OTA desde GitHub con validación a los 20 s de Wi-Fi estable y *rollback* automático ante fallos.
 
-**Funcionando y confirmado en la última prueba:**
-- `AudioEngine` con tarea de audio separada (core 0). **El teclado y los botones físicos responden de forma instantánea desde el arranque**, también mientras la emisora está realizando SSL/redirects/buffering.
-- WiFi, arranque de stream, cambio de emisoras por teclado y botones, control de volumen con repetición rápida, standby/wake sin auto-cancelación, persistencia NVS.
-- PSRAM activa (≈ 8.38 MB libres) y buffer de entrada de la librería llenándose con fluidez.
-- **Rediseño completo de la interfaz OLED (U8g2 / SH1106):**
-  - **Modo Reproducción:** cabecera superior con únicamente el dial `n/N` centrado con línea separadora inferior (eliminados `B00` y marco de buffer decorativo). Nombre de emisora centrado. Tercio inferior en dos columnas de igual ancho: columna izquierda con reloj en fuente negrita legible (`7x14B_tf`); columna derecha con icono 12x12 y temperatura de Vigo (`19°C`) con el mismo tamaño tipográfico.
-  - **Modo Standby:** eliminados rótulo `[Standby]` y línea separadora. Línea superior despejada (solo muestra `"No wifi"` centrado si hay corte). Centro organizado en dos columnas simétricas con fuente grande de 20 px (`10x20_tf`): hora a la izquierda, icono 12x12 + temperatura a la derecha con igual tamaño de letra. Fecha centrada debajo (`Vie, 9 Oct`).
-  - **Sincronización meteorológica continua:** refresco no bloqueante cada 15 min también en reproducción y forzado al entrar en reposo. Cero cortes en audio (aislado en Core 0 con PSRAM). Persistencia de 2 horas ante fallos de conexión antes de ocultar los datos meteorológicos.
-- **5 botones físicos operativos y validados:** control de volumen (UP/DOWN con auto-repetición rápida ~120 ms), dial de emisoras (PREV/NEXT con auto-repetición cadenciada ~650 ms) y standby/wake (OK).
-- **Arranque seguro en reposo (Standby por defecto):** Al conectar la corriente tras un corte de luz o apagado, la radio arranca de inmediato (<100 ms) en modo Standby con pantalla atenuada (contraste 30), reloj sincronizado y clima de Vigo, con el **audio totalmente silenciado**. Al pulsar cualquier botón físico (OK, NEXT, PREV) o tecla, la pantalla sube a brillo normal (255) y reproduce la emisora guardada.
-- **Auto-reconexión robusta ante caídas de stream (`AudioEngine`):** Detección proactiva de interrupciones involuntarias (caídas de CDN tras ~30 min, microcortes de red o fin de stream). La tarea FreeRTOS de audio no entra en bloqueo permanente (`portMAX_DELAY`), sino que reintenta la conexión de forma limpia cada 2 segundos mientras WiFi esté conectado. En reposo/standby voluntario, duerme al 0% de CPU.
-- **Telemetría de memoria en tiempo real (`[beat]`):** El monitor serie registra `heap` (SRAM interna libre ≈ 197 KB), `minheap` (mínimo histórico de SRAM para vigilar fugas o fragmentación) y `psram` (PSRAM libre ≈ 8.04 MB).
+**Abierto / Pendiente:**
+1. **Techo de potencia y calidad del MAX98357A a 5 V (P2)**: Descartados en banco fuente de alimentación, ganancia `GAIN`, EQ, formato I2S y librería de audio (migrada a `pioarduino` + `ESP32-audioI2S v3.4.4`), el MAX98357A a 5 V (~2,5 W limpios en 4 Ω, sin filtro LC) se queda corto de volumen máximo para escuchar la radio por toda la casa. En valoración sustituirlo por **PCM5102A (DAC I2S) + TPA3118 PBTL mono** (o **TAS5805M**) alimentado a **12–14 V** + *buck* a 5 V.
+2. **Fijación de conexiones I2S y *brownout***: Pasar los 3 cables I2S (`GPIO 4/5/6`) a las bornas de tornillo de la placa de expansión para eliminar el chisporroteo detectado al mover los Dupont. Valorar reactivar el detector de *brownout* una vez estabilizado el cableado definitivo.
+3. **Ensamblaje final en la caja de madera**: Fijar el Nest Mini con las 4 bridas al frontal 3D, alojar OLED y barra de *presets* y atornillar el frontal de `165 × 136 mm` al mueble de madera.
 
-**Pendiente/abierto:**
-- Ruido/distorsión en graves: evaluado, sin resolver con la fuente actual (ver P2).
-- 7 emisoras verificadas en la última versión de firmware: **no todas** (solo se ha ejercitado un subconjunto).
+---
 
-## Registro de problemas observados y soluciones intentadas (cronológico, solo hechos)
+## Registro cronológico de problemas e hitos técnicos
 
-> Las causas de raíz no están confirmadas; aquí se describen el síntoma, la medida intentada y el resultado observado.
+### P1 — «Slow stream, dropouts» en streams de alto bitrate [RESUELTO]
+- **Observado inicialmente:** En versiones tempranas de un solo bucle, `groovesalad-256-mp3` y algunos nodos de StreamTheWorld oscilaban con búfer bajo (`< 4 KB`) porque los divisores internos de `Audio::loop()` y la latencia del bucle principal frenaban la lectura de la ventana TCP.
+- **Solución definitiva:** Desactivar ahorro Wi-Fi (`WiFi.setSleep(false)`), aislar `AudioEngine` en Core 0 ejecutando **hasta 6 iteraciones seguidas de `m_audio.loop()` por tick** (`AudioEngine.cpp:283`) y añadir *roaming* automático al BSSID con mejor señal (`connectBestWifi` / `roamIfBetterAp`). Permite reproducir de nuevo streams de 192–256 kbps (`groovesalad-256-mp3`, `fip-hifi.aac`, `rsj/aac/192`).
 
-### P1 — «Slow stream, dropouts» (stream lento en SomaFM)
-- **Observado:** con `groovesalad-256-mp3`, buffer de la librería oscilando en 1000–2200 B, nunca superando `maxFrameSize` (1600); mensajes `[audio] slow stream, dropouts are possible`; el inicio sonaba con cortes.
-- **Intentado 1:** `WiFi.setSleep(false)` (desactivar power-save de WiFi). **Resultado:** el buffer sube pero sigue oscilando (1116–4052 B) y siguen apareciendo mensajes de slow stream.
-- **Intentado 2:** cambiar la emisora de prueba a `groovesalad-128-mp3` (128 kbps). **Resultado:** el buffer se llena hasta ≈ 283 KB (límite de la librería), sin dropouts. Se mantiene este cambio.
-- **Reobservación (intermitente):** en fechas posteriores, **Onda Cero Vigo** (≈ 195 kbps, 48 kHz) conectada vía un borde concreto de StreamTheWorld (`20073.live.streamtheworld.com`) mostró de nuevo `slow stream` con buffer oscilando bajo (5639 → 1527 → 1442 B). En otro arranque la misma emisora llenó el buffer por completo. No está identificado a qué se debe la diferencia entre nodos/sesiones.
+### P2 — Diagnóstico de calidad de sonido, migración a ESP-IDF 5.4 / `v3.4.4` y techo de potencia del MAX98357A [DIAGNOSTICADO — EN VALORACIÓN FASE 2]
+- **Pruebas diagnósticas realizadas (07/12/2026):**
+  1. **Fuente 5 V / 2 A en estrella + 470 µF + 100 nF en `VIN–GND`:** sin mejora sustancial (descarta alimentación).
+  2. **Tonos puros I2S (150 Hz – 10 kHz + silencio DMA + 1 kHz a −30 dBFS):** todos los tonos suenan **perfectos y nítidos**, y el silencio sin ruido; se detectó chisporroteo puntual al mover los Dupont en el lado de la placa (falso contacto mecánico).
+  3. **Clip musical PCM puro (`Pink-Panther.wav` 44 100 Hz / 16 bits directo a `i2s_write()`, sin Wi-Fi ni decodificador):** suena bien y **sin siseo**, exonerando al altavoz y al bus I2S.
+  4. **Selector de EQ en web y `GAIN → VIN` (6 dB):** cambiar a EQ Plana o bajar `GAIN` a 6 dB no elimina la falta de nitidez en emisoras comprimidas.
+  5. **Migración completa de software:** actualización de `espressif32@~6.9.0` + `ESP32-audioI2S 2.3.0` a **`pioarduino 54.03.21-2` (Arduino Core 3.2.1 / ESP-IDF 5.4) + `schreibfaul1/ESP32-audioI2S v3.4.4`** (`libfaad2` HE-AAC/SBR, `i2s_std`, volumen logarítmico, decodificador en Core 1 y red en Core 0; neutralización de `esp_brownout_init` en enlace para ESP-IDF 5.4).
+  6. **Auditoría de las 20 emisoras:** las 20 están en la mejor fuente pública disponible; **SomaFM Groove Salad** pasó de `groovesalad-256-mp3` (que petardeaba en `v3.4.4`) a **`groovesalad-128-aac`** (suena muy bien y limpia). Confirmado mediante prueba A/B en la propia radio que **SER Radio Vigo** viene ya comprimida/sucia de origen (`96 kbps MP3 JointStereo` y `48 kbps HE-AAC` suenan igual).
+- **Conclusión técnica:** El software y las fuentes ya están al máximo. El límite real pendiente es el **MAX98357A a 5 V (~2,5 W limpios en 4 Ω, sin filtro LC)**: volumen máximo insuficiente para escuchar la radio por toda la casa. Para resolverlo se valora pasar a etapa de **12–14 V** (**PCM5102A + TPA3118 PBTL mono** como opción más sencilla sin tocar firmware, o **TAS5805M** con DSP I2C) + *buck* 12–14 V → 5 V.
 
-### P2 — Ruido / distorsión del audio (siseo y graves)
-- **Observado:** el usuario reporta sonido «sucio»; el siseo escala con el volumen; la distorsión se nota sobre todo en graves y es similar en distintas emisoras.
-- **Intentado 1:** reducir la ganancia del MAX98357A conectando `GAIN` a GND (≈ 9 dB → ≈ 3 dB). **Resultado:** mejora algo.
-- **Intentado 2 (pendiente de probar):** condensadores de bypass (electrolítico 100–470 µF + cerámico 100 nF sobre VIN/GND del amplificador) y fuente de alimentación aparte de 2A+.
-- **Nota pertenenciente al entorno de pruebas:** dado que el siseo no desaparece con la ganancia, no hay confirmación de cuál es la contribución de la cadena analógica vs. la digital.
+### P3 — Respuesta lenta de controles tras el arranque [RESUELTO]
+- **Solución:** Refactor de `AudioEngine` a tarea FreeRTOS independiente en Core 0 con cola no bloqueante (`timeout = 0`). Respuesta instantánea de los 10 botones desde el primer milisegundo incluso durante negociación TLS o *rebuffering*.
 
-### P3 — Teclas y pulsaciones con comportamiento irregular durante ~2 min tras el arranque
-- **Observado:** durante los primeros minutos tras un arranque (mientras la emisora conecta y llena buffer), el teclado responde mal: entrar/salir de standby o cambiar de emisora parece no funcionar; pasado ese periodo todo responde de forma instantánea.
-- **Intentado:** refactor `AudioEngine` al patrón de tarea separada (`separate_audiotask` de la librería): toda la I/O de red y decodificación en core 0, cola de comandos no-bloqueante, loop de UI en core 1 libre. **Resultado:** teclado instantáneo desde el arranque (confirmado por el usuario en la última prueba).
-- **Observación de seguimiento:** queda por confirmar si el mismo síntoma se reproduce con los botones físicos en la misma ventana inicial.
+### P4 — Bloqueo de arranque con OLED en bus Hardware I2C [RESUELTO]
+- **Causa:** *Deadlock* de `Wire.endTransmission()` en ESP-IDF v4.4 ante líneas I2C colgadas/ruidosas durante `setup()`.
+- **Solución:** Migración a **Software I2C (`U8G2_SH1106_128X64_NONAME_F_SW_I2C`)** en GPIO 8/9, completamente inmune a bloqueos de bus.
 
-### P4 — OLED conectado → arranque congelado [RESUELTO]
-- **Observado (varias veces):** con el OLED SH1106 conectado al arrancar, la placa no imprime nada por serie (ni `--- BOOTING RADIO ---`), no hay heartbeat y el puerto/arranque parece congelado. Desconectando el OLED, la placa arranca con normalidad. En algún intento con el OLED conectado, el puerto entraba en un bucle de desconexión/reconexión.
-- **Intentado 1:** escáner I2C sobre las 127 direcciones en `DisplayManager::begin()`. **Resultado:** sigue congelado / bucle de reconexión.
-- **Intentado 2:** reducir a una sola sonda ACK en `0x3C` con impresión `present=…`. **Resultado:** con OLED conectado, varios arranques siguieron sin heartbeat ni salida serie.
-- **Intentado 3:** bajar el I2C a 100 kHz + `Wire.setTimeOut(50)`. **Resultado:** la placa arranca y suena con el OLED conectado; no se ha llegado a observar la línea `[i2c]` en el monitor (no se capturó el arranque desde el principio). No se ha confirmado si el mensaje aparece.
-- **Intentado 4:** modo aislado — sonda ACK única y `m_present = false` (U8g2 nunca inicializa/conduce el OLED). **Resultado:** la placa arranca y reproduce con el OLED conectado.
-- **Intentado 5:** Hardware I2C con guardián ACK y 100 kHz. **Resultado:** `Wire.endTransmission()` en el ESP-IDF v4.4 entra en *deadlock* en `setup()` cuando las líneas están flotantes o colgadas, congelando la CPU y el USB antes de arrancar.
-- **Intentado 6:** migración total a **Software I2C (`SW_I2C`)**:
-  1. Uso de `U8G2_SH1106_128X64_NONAME_F_SW_I2C(U8G2_R0, PIN_OLED_SCL, PIN_OLED_SDA)`.
-  2. Eliminada toda dependencia del driver `Wire` de ESP-IDF: el bit-banging de U8g2 es inmune a bloqueos del hardware I2C y no detiene la CPU aunque el esclavo no responda o las líneas no tengan pull-up.
-  3. Eliminado el spam de `m_disp.sleepOff()` que se ejecutaba en cada ciclo del loop principal.
-  4. Añadida espera de sincronización de hasta 1.5 s para el USB CDC nativo en `main.cpp` para no perder la salida serie tras pulsar reset.
-- **Resultado:** **RESUELTO Y CONFIRMADO.** La pantalla OLED enciende y muestra la interfaz, el audio reproduce con normalidad y el puerto USB enumera sin problemas.
+### P5 y P6 — Reinicio por Task Watchdog a los 3 s en Standby y despertar limpio [RESUELTO]
+- **Causa y solución:** Cuando el audio está detenido (`!m_active`), la tarea `audioplay` duerme bloqueada en `xQueueReceive(..., portMAX_DELAY)` consumiendo **0,0 % de CPU** sin asfixiar a `IDLE0`. Cualquier botón de navegación (`OK`, `PREV`, `NEXT`) o de memoria (`P1`–`P5`) despierta limpiamente la pantalla y el audio.
 
-### P5 — Salida de standby / reinicio a los ~3 segundos (Task Watchdog Reset) [RESUELTO]
-- **Observado:** al poner la radio en standby (por botón físico OK o tecla `s`), el standby se cancelaba solo pasados exactamente 3 segundos, volviendo a sonar la emisora.
-- **Causa raíz identificada:**
-  La tarea FreeRTOS de audio (`audioplay`, Core 0, prioridad 2) corría un bucle `for(;;)` con `xQueueReceive(s_audioQueue, &msg, 0)` (timeout cero). Al detener el audio (`CMD_STOP`), `m_audio.loop()` retornaba de inmediato en 0 µs y la cola no se bloqueaba, convirtiendo el bucle en un giro infinito al 100% de CPU en Core 0. Esto asfixiaba a la tarea del sistema `IDLE0`. Pasados exactamente 3.0 s (timeout por defecto del Task Watchdog Timer de ESP-IDF), el watchdog reiniciaba el chip, provocando un arranque completo con reconexión WiFi y reproducción automática.
-- **Solución implementada:**
-  En `AudioEngine::taskLoop()`, cuando no se está reproduciendo audio, la tarea espera bloqueada en la cola de mensajes con `portMAX_DELAY` (0.0% uso de CPU).
-- **Resultado:** **RESUELTO Y CONFIRMADO.** El modo reposo/standby permanece indefinidamente activo hasta que el usuario pulsa un botón o tecla.
+### P7 y P8 — Arranque en frío (Cold Boot), USB y Standby seguro por defecto [RESUELTO]
+- **Solución:** Configuración `-DARDUINO_USB_MODE=0` y `-DARDUINO_USB_CDC_ON_BOOT=0` (flasheo y monitor por UART hardware sin bloqueos cuando se alimenta desde cargador de pared de 5 V sin PC) y arranque directo en **modo Standby silencioso** para evitar que la radio suene sola de madrugada tras un corte eléctrico.
 
-### P6 — Standby: entrada y salida [RESUELTO]
-- **Observado:** se requería que tanto los botones físicos (OK, PREV, NEXT) como el teclado (`s`, `n`, `p`) despertaran la radio limpiamente.
-- **Solución implementada:** orquestado en `RadioApp::onInputEvent`. Despierta la pantalla, reconecta la emisora y actualiza la sincronización de volumen de forma fluida.
-- **Resultado:** **RESUELTO Y CONFIRMADO.**
+### P9 — Cortes tras ~30 min y autorreconexión autónoma [RESUELTO]
+- **Solución:** Separación entre estado deseado (`m_active`) y estado de stream (`m_runningCache`), reintentando conexión limpia cada 2000 ms ante rotación de tokens de CDN o microcortes Wi-Fi, y cierre explícito `client.stop()` en las peticiones HTTP periódicas.
 
-### P7 — Puertos USB y flasheo sin auto-reset
-- **Observado:** la placa re-enumera el puerto USB: en modo app aparece como **COM4** y en modo ROM/download como **COM3**; el monitor/flasheo autodetectados pueden elegir el puerto equivocado (p.ej. COM1 o la app en COM4) y el `upload` falla con "port doesn't exist" si la placa está en modo app.
-- **Intentado:** flashear siempre con la placa **en modo download manual** (BOOT + RST + suelta BOOT) y tras confirmación explícita del usuario; abrir el monitor con `-p COM4` explícito. **Resultado:** el flasheo es fiable con esta secuencia. La placa NO resetea por DTR/RTS (USB nativo), de modo que no hay auto-reset: esto es una característica de la placa, no un defecto del proyecto.
+### P10 — Catálogo de 20 emisoras optimizado (local Vigo/Galicia + selección musical) [RESUELTO]
+- **Solución:** Lista de 20 emisoras con **SER Radio Vigo** por defecto (`idx 0`), emisoras locales de Vigo/Galicia, incorporación de **Radiolé** (en sustitución de Radio 3) y mejora de calidad en streams musicales (SRG SSR en AAC 192 kbps, FIP en AAC HiFi, SomaFM a 256 kbps y enlace directo rápido para Cadena 100).
 
-### P8 — Arranque en frío (Cold Boot) y mensaje bloqueado "Iniciando..." [RESUELTO]
-- **Observado:** Al desconectar físicamente la corriente del ESP32-S3 y volver a conectarla, la radio no ejecutaba el programa o la pantalla se quedaba congelada indefinidamente mostrando el mensaje de arranque inicial `"Radio ESP32-S3 Iniciando..."`, requiriendo pulsar RESET.
-- **Causas identificadas:**
-  1. **Bloqueo de HWCDC (`ARDUINO_USB_MODE=1`):** Al activar el modo de hardware CDC en `platformio.ini`, si la placa arrancaba de una fuente USB/alimentador sin un terminal serie conectado en el PC, `Serial.print` entraba en un bucle bloqueante por timeout (`write failed due to waiting USB Host`), congelando la CPU y cambiando aleatoriamente a COM3.
-  2. **Renderizado tardío de la interfaz OLED:** En `RadioApp::setup()`, la pantalla mostraba el mensaje estático `"Iniciando..."` y no dibujaba la emisora guardada hasta que `WiFi.isConnected()` fuese verdadero. Si tras un arranque en frío el router tardaba en asignar DHCP o se perdía el primer paquete, la pantalla parecía colgada en "Iniciando..." de forma indefinida.
-  3. **Rampa de tensión del pin EN (Hardware):** En placas ESP32-S3 DevKit con varios periféricos conectados a 3.3V (OLED + amplificador MAX98357A), el tirón de corriente inicial puede provocar que la subida del raíl de 3.3V sea más lenta que el umbral del pin EN, dejando el SoC en estado indefinido hasta recibir un flanco de RESET manual.
-- **Soluciones implementadas:**
-  1. Se restableció `-DARDUINO_USB_MODE=0` y `-DARDUINO_USB_CDC_ON_BOOT=1` (TinyUSB OTG), eliminando cualquier bloqueo si el USB host no lee el puerto y estabilizando la enumeración en **COM4**.
-  2. Se unificó el motor de dibujo OLED con `clearBuffer()` y `sendBuffer()`.
-  3. En `RadioApp::setup()`, nada más cargar NVS se llama a `m_display.renderStation(initSt, ...)` de inmediato (<100 ms). La pantalla muestra la emisora de inmediato sin esperar al WiFi.
-  4. Se añadió un reintento proactivo de WiFi cada 8 segundos si tras el arranque en frío no se obtiene IP, evitando esperas de timeout de 60 s.
-  5. Se implementó arranque seguro directamente en modo **Standby** (reloj atenuado, 0% CPU en audio, volumen silenciado) para evitar sobresaltos tras cortes de suministro eléctrico nocturnos.
-  6. Si persiste en un alimentador sin datos, se documenta la solución hardware estándar: colocar un condensador de **1 µF a 10 µF** entre el pin **EN y GND** para retrasar el inicio hasta que los 3.3V estén estabilizados.
-- **Resultado:** **RESUELTO Y CONFIRMADO.** La placa arranca con fluidez, responde a ping en red local y pasa de reposo a reproducción limpiamente al pulsar cualquier botón o tecla.
+### P11 — Eliminación de chasquidos (*anti-pop* digital) [RESUELTO]
+- **Solución:** Rampa `performFadeOut()` (~35 ms) + drenaje DMA + suspensión a nivel bajo de pines I2S al parar, silencio absoluto durante el reenganche de frecuencia de muestreo I2S y `fade-in` gradual tras llenarse los primeros 8 KB de búfer y 4 tramas de estabilización.
 
-### P9 — Paradas de reproducción tras períodos largos (~30 min) y Auto-Reconexión [RESUELTO]
-- **Observado:** En reproducciones prolongadas (~30 minutos), el audio se detenía repentinamente en silencio sin causa aparente, sospechándose inicialmente una saturación del búfer.
-- **Causas identificadas tras auditoría:**
-  1. **El mito de la "saturación" de búfer:** En `ESP32-audioI2S`, un búfer lleno (~263 KB / 283 KB en PSRAM) no es saturación ni desbordamiento; es el funcionamiento normal y óptimo del ringbuffer con control de flujo TCP (RFC 793). La telemetría en tiempo real confirmó que el heap interno (~197 KB libres, ~195 KB min) y la PSRAM (>8 MB libres) permanecen totalmente estables y sin fugas de memoria.
-  2. **Bloqueo "Zombie" en la tarea FreeRTOS (`AudioEngine`):** Cuando un stream se corta de forma involuntaria (rotación de sesión/token CDN a los 30 min por StreamTheWorld, o micro-corte de red), la librería de audio ejecuta internamente `stopSong()` y pone `m_f_running = false`. La tarea FreeRTOS evaluaba `waitTicks = m_runningCache ? 1 : portMAX_DELAY;`. Al pasar a falso, la tarea entraba en reposo permanente bloqueada en `xQueueReceive(s_audioQueue, &msg, portMAX_DELAY)`, imposibilitando que `m_audio.loop()` volviese a ejecutarse y anulando el mecanismo de reconexión nativo de la librería (`lostStreamDetection`).
-  3. **Presión de sockets en peticiones HTTP periódicas:** La consulta meteorológica a Open-Meteo cada 15 min no cerraba de forma explícita el socket TCP con `client.stop()`, dejando sockets lingering en lwIP coincidiendo temporalmente con la marca de 30 minutos.
-- **Soluciones implementadas:**
-  1. **Máquina de estados desacoplada (`m_active`):** En `AudioEngine`, se diferenció el estado intencional (`m_active`) del estado puntual de la librería (`m_runningCache`). Si el usuario no ha solicitado standby ni stop (`m_active == true`), pero la librería se detiene por corte de stream (`!m_runningCache`), la tarea FreeRTOS no se duerme; cede tiempo con `pdMS_TO_TICKS(100)` e intenta reconectar automáticamente (`m_audio.connecttohost(m_url)`) cada 2000 ms mientras haya WiFi.
-  2. En standby voluntario (`m_active = false`), la tarea sí duerme con `portMAX_DELAY` garantizando 0.0% uso de CPU.
-  3. **Liberación explícita de sockets:** Se añadió `client.stop()` inmediato tras `http.end()` en `WeatherService`.
-  4. **Monitorización continua de memoria:** El log `[beat]` cada 10 s reporta ahora `heap`, `minheap` y `psram` para auditar la salud del sistema.
-- **Resultado:** **RESUELTO Y CONFIRMADO.** Ante cualquier caída o corte de CDN, el sistema reanuda la emisión de forma completamente autónoma en 2 segundos sin intervención del usuario.
+### P12 — Ampliación a 5 botones de *presets* físicos y diseño CAD/STL del frontal [IMPLEMENTADO Y VALIDADO]
+- **Implementado:**
+  - 5 pulsadores dedicados en `GPIO 38–42` (pines seguros fuera del bus Octal de la PSRAM del N16R8).
+  - Lógica dual en `InputController`: pulsación corta (al soltar) sintoniza el *preset*; pulsación mantenida (`≥ 2000 ms`) guarda la emisora actual en NVS, muestra aviso en el OLED y emite un doble tono sinusoidal ascendente (`880 Hz → 1320 Hz`) sintetizado directamente sobre I2S con envolvente suave de 6 ms.
+  - Generadores paramétricos en Python (`manifold3d`) para el frontal `165 × 136 × 3 mm` (con espesor frontal mínimo continuo de `1,4 mm` anti-transparencia en PLA blanco, bisel OLED a 45°, asiento cónico y 4 orejetas para bridas del Nest Mini) y soportes traseros M3 para cruceta y botonera de *presets*.
 
-### P10 — Sintonización y ampliación a 20 emisoras (prioridad local Vigo/Galicia) [RESUELTO]
-- **Observado:** La lista original de 7 emisoras contenía canales de prueba en alemán y no reflejaba las preferencias reales: la emisora principal necesaria era **Cadena SER - Radio Vigo** (la más escuchada en el hogar), junto con emisoras de proximidad (Onda Cero Vigo, Radio Galega, Radio Nacional Galicia, COPE Vigo, Radio 5 Galicia), radiofórmulas musicales con desconexión local (Los 40 Vigo, Los 40 Classic Vigo, Europa FM Vigo, Cadena Dial, Kiss FM Galicia, Rock FM, Cadena 100, Radio Galega Música) y una selección de música de autor/calidad sin publicidad comercial (SomaFM Groove Salad, Radio Paradise, Radio Swiss Jazz, Radio Swiss Classic, FIP Radio France y RNE Radio 3).
-- **Solución implementada:**
-  1. Se verificaron todas las URLs candidatas mediante tests automatizados en tiempo real comprobando protocolo (AAC, MP3, HLS m3u8), código `HTTP 200` y recepción de bytes continuos.
-  2. Se fijó `STATION_COUNT_MAX = 20` y `DEFAULT_STATION = 0` (SER Radio Vigo como emisora por defecto al arrancar o restaurar).
-  3. Se optimizó el bucle de actualización OTA en `RadioApp.cpp`: eliminado `delay(10)` en favor de `yield()` y escalonado el redibujo del progreso OLED al 10% para evitar cuellos de botella en el stack lwIP durante futuras actualizaciones.
-  4. Flasheo validado y aplicado con éxito a 921600 baudios vía UART hardware (`COM5` con auto-reset DTR/RTS).
-- **Resultado:** **RESUELTO Y CONFIRMADO.** La radio arranca en reposo, muestra `1/20` (SER Radio Vigo) al despertar y permite navegar fluidamente por las 20 emisoras con los botones PREV/NEXT.
+### P13 — Standby anti-*burn-in* de 4 caras, clima dual (Vigo + Yecla) y apagado nocturno [IMPLEMENTADO Y VALIDADO]
+- **Implementado:**
+  - `WeatherService` consulta en una sola petición HTTP ligera a Open-Meteo las coordenadas de **Vigo** y **Yecla**, incluyendo `sunrise` y `sunset` diarios para conmutar automáticamente iconos de sol/luna.
+  - En Standby, `DisplayManager` rota cada **120 s** entre 4 composiciones (`a1`–`d1`) alternando la mitad izquierda y derecha del OLED entre reloj digital vertical grande (`logisoso28`), reloj analógico con segundero y bloque climático Vigo/Yecla, repartiendo el desgaste de píxeles.
+  - Entre las **`01:00` y las `06:00`**, apaga físicamente el panel OLED (`setPowerSave(1)`) y lo reactiva automáticamente por la mañana o al pulsar cualquier botón.
 
-### P11 — Eliminación del chasquido / pop al cambiar de emisora y en standby (Anti-Pop Software) [RESUELTO]
-- **Observado:** Al cambiar de emisora o entrar en standby se escuchaba con frecuencia un chasquido mecánico seco (*pop* o *clic*) en el altavoz, especialmente molesto al navegar entre emisoras.
-- **Causas identificadas:**
-  1. **Discontinuidad DC:** El corte brusco de la onda (`stopSong()` y posterior `i2s_zero_dma_buffer()`) provocaba que muestras de audio que se encontraban en un punto no nulo de su ciclo cayeran instantáneamente a 0 V en una única muestra (22 µs), produciendo un escalón de tensión audible.
-  2. **Reconfiguración del PLL I2S:** Al cambiar entre emisoras con distinto sample rate (ej. 44.1 kHz en SER Vigo vs 48.0 kHz en Onda Cero), el ESP32 reconfigura el reloj en caliente (`i2s_set_sample_rates()`). El PLL interno del MAX98357A perdía enganche momentáneo con la señal viva, generando un transitorio audible.
-  3. **Ausencia de mute hardware:** El pin `SD_MODE` del amplificador está fijado a `VIN` (etapa de potencia 100% activa).
-  4. **Parada doble redundante:** `RadioApp::playStation()` ejecutaba `m_audio.stop()` seguido de `m_audio.play()`, encolando dos paradas bruscas consecutivas.
-- **Solución implementada:**
-  1. **Fade-out digital rápido (`performFadeOut()`):** Rampa suave de bajada de volumen de nivel actual a 0 en ~35 ms mientras la tarea drena el búfer hacia I2S, aterrizando en 0 V sin salto brusco de tensión.
-  2. **Silencio digital absoluto durante la conexión:** Mientras se negocia TLS, se leen cabeceras y se reconfigura la frecuencia I2S, el volumen se mantiene en 0 absoluto.
-  3. **Fade-in progresivo tras estabilización:** Se detecta el arranque real de la decodificación (`m_audio.getBitRate() > 0`) y, tras un margen de 4 frames a volumen 0 para estabilizar relojes y filtros, se sube el volumen progresivamente (1 paso cada 8 ms, ~60–80 ms en total) hasta el volumen de usuario.
-  4. **Transición atómica:** Eliminado el `stop()` previo en `playStation()` y añadido colapso de comandos `CONNECT` repetidos en la cola si el usuario pulsa rápidamente varias veces.
-- **Resultado:** **RESUELTO Y CONFIRMADO.** Cambio de emisora y transición a standby limpios, fluidos y completamente silenciosos sin chasquidos.
+### P14 — Portal Web, AP de rescate, *Roaming* Wi-Fi, Pull OTA con *Rollback* y `stations.json` remoto [IMPLEMENTADO Y VALIDADO]
+- **Implementado:**
+  - **Roaming Wi-Fi:** Al arrancar escanea todos los canales para conectarse al nodo (BSSID) con mayor RSSI, y en funcionamiento migra proactivamente si el RSSI cae por debajo de `-63 dBm` de forma sostenida.
+  - **Portal Web y Rescate (`WebPortal`):** Accesible siempre en `http://radio-esp32.local/` y como AP cautivo `Radio-Config` si pasan 2 min sin Wi-Fi o se mantiene `OK` durante 8 s.
+  - **Pull OTA seguro (`RemoteOta`) + CI:** Flujo GitHub Actions publica `firmware.bin` y `version.json` en cada release; la radio comprueba actualizaciones en Standby (nunca interrumpe una escucha activa) y, tras actualizar, exige 20 s de conexión Wi-Fi estable para confirmar la partición o ejecuta **rollback automático** a la versión previa si falla 3 arranques o pasa 3 min sin red.
+  - **Emisoras en `LittleFS`:** Sincronización remota de `stations.json` desde la rama `main` de GitHub sin necesidad de actualizar el firmware.
 
-## Comandos útiles
+---
 
-```bash
-# Compilar
-python -m platformio run -d "C:\Users\danie\Documents\Radio ESP32"
+## Próximos pasos planificados
 
-# Flashear por USB UART (COM5 con auto-reset automático por DTR/RTS)
-python -m platformio run -t upload --upload-port COM5 -d "C:\Users\danie\Documents\Radio ESP32"
-
-# Flashear inalámbricamente por WiFi (OTA)
-python -m platformio run -e esp32-s3-n16r8-ota -t upload -d "C:\Users\danie\Documents\Radio ESP32"
-
-# Monitor serie (puerto explícito en modo app)
-python -m platformio device monitor -d "C:\Users\danie\Documents\Radio ESP32" -b 115200 -p COM4
-```
-
-## Notas
-
-- La credencial WiFi está en `include/config.h` (SSID `BEIRADOMAR`).
-- `DisplayManager` usa `U8G2_SH1106_128X64_NONAME_F_SW_I2C` sobre GPIO 8 (SDA) y GPIO 9 (SCL). Totalmente funcional.
-- `AudioEngine` usa valores de buffer por defecto de la librería (RAM 8000 B + PSRAM 300000 B); tarea suspendida con `portMAX_DELAY` en standby voluntario y bucle de autoreconexión activo si cae el stream.
-- **OTA implementado y validado (`ArduinoOTA`):** Servicio activo en `radio-esp32.local:3232`. Suspende el audio de inmediato durante el flasheo, muestra una barra gráfica de progreso y porcentaje en el OLED, y reinicia de forma autónoma.
-- **Reloj por Internet (NTP):** Sincronización automática vía SNTP (`pool.ntp.org` / `time.google.com`) con zona horaria de España (`CET-1CEST,M3.5.0,M10.5.0/3`).
-- **Diseño de pantalla OLED (2 columnas simétricas):**
-  - **Modo Reproducción:** Encabezado centrado con número de emisora `n/20` y línea divisoria; nombre de la emisora en fuente media; debajo, pantalla dividida en dos columnas de igual anchura: columna izquierda con la hora (`HH:MM`) y columna derecha con clima actual (icono 8x8 y temperatura `XX°C`).
-  - **Modo Standby:** Reloj atenuado (contraste 30); centro dividido en dos columnas (hora a la izquierda, icono y temperatura a la derecha con mismo tamaño de fuente); debajo, fecha completa centrada (`Día, DD Mes`); zona superior libre para avisos de estado ("Sin WiFi" si procede).
-- **Respuesta continua / auto-repetición de botones:** Pulsación mantenida con retardo inicial (400 ms) y cadencia diferenciada: volumen rápido (120 ms, ~8 pasos/s) y sintonización de emisoras cadenciada (650 ms, ~1.5 emisoras/s). Desacoplado el overlay de volumen para que nunca se superponga al cambiar de emisora. Botón de encendido/standby protegido contra auto-repetición. **Probado y confirmado.**
-- **Meteorología (Open-Meteo):** Consulta periódica cada 15 min y forzada al entrar en reposo. Petición HTTP pura por puerto 80 (sin TLS) para Vigo (`lat=42.2328`, `lon=-8.7226`). Retención de datos durante 2 horas en caso de desconexión; si expira, se oculta. **Probado y confirmado.**
-
-## Trabajo futuro / mejoras pendientes
-
-### Puesta a punto pendiente (hardware)
-- Ruido/distorsión en graves: fuente aparte 2A+ para el MAX98357A y/o condensadores de bypass (electrolítico 100–470 µF + cerámico 100 nF en VIN/GND). `GAIN→GND` ya probado, mejora parcialmente.
-- Verificar exhaustivamente las 7 emisoras de la lista.
+1. **Mejora de potencia y calidad de sonido (etapa 12–14 V):**
+   - Valorar sustitución del MAX98357A (5 V, ~2,5 W) por **PCM5102A (DAC I2S) + TPA3118 PBTL mono** (con filtro LC real, sin cambios de firmware) o **TAS5805M** (I2S + DSP I2C), alimentado a **12–14 V** + conversor *buck* a 5 V para el ESP32-S3.
+2. **Cableado I2S firme:**
+   - Fijar `BCLK`, `LRC` y `DIN` en las bornas de tornillo de la placa de expansión para eliminar el chisporroteo por holgura de los Dupont.
+3. **Ensamblaje mecánico definitivo** en el mueble de madera con el frontal impreso de `165 × 136 mm`.

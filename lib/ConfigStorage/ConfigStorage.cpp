@@ -2,10 +2,14 @@
 
 #include "../../include/config.h"
 
-const char ConfigStorage::NVS_NAMESPACE[] = "radio";
-const char ConfigStorage::KEY_STATION[] = "station";
-const char ConfigStorage::KEY_VOLUME[] = "volume";
-const char ConfigStorage::KEY_PRESETS[] = "presets";
+const char ConfigStorage::NVS_NAMESPACE[]   = "radio";
+const char ConfigStorage::KEY_STATION[]     = "station";
+const char ConfigStorage::KEY_VOLUME[]      = "volume";
+const char ConfigStorage::KEY_PRESETS[]     = "presets";
+const char ConfigStorage::KEY_WIFI_SSID[]   = "wifi_ssid";
+const char ConfigStorage::KEY_WIFI_PASS[]   = "wifi_pass";
+const char ConfigStorage::KEY_OTA_PENDING[] = "ota_pend";
+const char ConfigStorage::KEY_OTA_FAILS[]   = "ota_fails";
 
 void ConfigStorage::begin() {
     m_prefs.begin(NVS_NAMESPACE, false);
@@ -33,7 +37,70 @@ void ConfigStorage::begin() {
         }
     }
 
+    // Cargar credenciales WiFi desde NVS
+    m_wifiSsid = m_prefs.getString(KEY_WIFI_SSID, "");
+    m_wifiPass = m_prefs.getString(KEY_WIFI_PASS, "");
+
+    // Sembrar NVS automáticamente la primera vez si el firmware compilado trae credenciales reales
+    // (así futuros firmwares compilados en GitHub Actions sin secrets.h conservan el WiFi de Vigo)
+    if (m_wifiSsid.length() == 0 && strcmp(WIFI_SSID, "TU_RED_WIFI") != 0 && strlen(WIFI_SSID) > 0) {
+        m_wifiSsid = WIFI_SSID;
+        m_wifiPass = WIFI_PASS;
+        m_prefs.putString(KEY_WIFI_SSID, m_wifiSsid);
+        m_prefs.putString(KEY_WIFI_PASS, m_wifiPass);
+        Serial.printf("[cfg] Credenciales WiFi iniciales guardadas en NVS (SSID: %s)\n", m_wifiSsid.c_str());
+    }
+
     m_dirty = false;
+}
+
+const char* ConfigStorage::wifiSsid() const {
+    if (m_wifiSsid.length() > 0) return m_wifiSsid.c_str();
+    return WIFI_SSID;
+}
+
+const char* ConfigStorage::wifiPass() const {
+    if (m_wifiSsid.length() > 0) return m_wifiPass.c_str();
+    return WIFI_PASS;
+}
+
+void ConfigStorage::setWifiCredentials(const String& ssid, const String& pass) {
+    m_wifiSsid = ssid;
+    m_wifiPass = pass;
+    m_prefs.putString(KEY_WIFI_SSID, m_wifiSsid);
+    m_prefs.putString(KEY_WIFI_PASS, m_wifiPass);
+    Serial.printf("[cfg] Nuevas credenciales WiFi guardadas en NVS (SSID: %s)\n", m_wifiSsid.c_str());
+}
+
+void ConfigStorage::clearWifiCredentials() {
+    m_wifiSsid = "";
+    m_wifiPass = "";
+    m_prefs.remove(KEY_WIFI_SSID);
+    m_prefs.remove(KEY_WIFI_PASS);
+    Serial.println("[cfg] Credenciales WiFi personalizadas borradas (usando secrets.h)");
+}
+
+bool ConfigStorage::isOtaPending() const {
+    return const_cast<Preferences&>(m_prefs).getBool(KEY_OTA_PENDING, false);
+}
+
+void ConfigStorage::setOtaPending(bool pending) {
+    m_prefs.putBool(KEY_OTA_PENDING, pending);
+    if (pending) {
+        m_prefs.putUChar(KEY_OTA_FAILS, 0);
+    }
+}
+
+uint8_t ConfigStorage::incrementOtaBootFails() {
+    uint8_t fails = m_prefs.getUChar(KEY_OTA_FAILS, 0);
+    if (fails < 255) fails++;
+    m_prefs.putUChar(KEY_OTA_FAILS, fails);
+    return fails;
+}
+
+void ConfigStorage::clearOtaPending() {
+    m_prefs.putBool(KEY_OTA_PENDING, false);
+    m_prefs.putUChar(KEY_OTA_FAILS, 0);
 }
 
 void ConfigStorage::setStation(uint8_t idx) {

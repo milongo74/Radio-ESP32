@@ -19,6 +19,6 @@
     {"name": "Radio Swiss Jazz",       "url": "http://stream.srg-ssr.ch/srgssr/rsj/aac/192"},
     {"name": "Radio Swiss Classic",    "url": "http://stream.srg-ssr.ch/srgssr/rsc_de/aac/192"},
     {"name": "FIP Radio France",       "url": "http://icecast.radiofrance.fr/fip-hifi.aac"},
-    {"name": "SomaFM Groove Salad",    "url": "http://ice1.somafm.com/groovesalad-256-mp3"}
+    {"name": "SomaFM Groove Salad",    "url": "http://ice1.somafm.com/groovesalad-128-aac"}
   ]
 }

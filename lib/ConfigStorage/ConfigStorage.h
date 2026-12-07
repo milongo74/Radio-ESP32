@@ -20,6 +20,19 @@ public:
     void setVolume(uint8_t vol);
     void setPreset(uint8_t idx, uint8_t stationIdx);
 
+    // Credenciales WiFi persistidas en NVS (fallback a secrets.h)
+    const char* wifiSsid() const;
+    const char* wifiPass() const;
+    bool hasCustomWifi() const { return m_wifiSsid.length() > 0; }
+    void setWifiCredentials(const String& ssid, const String& pass);
+    void clearWifiCredentials();
+
+    // Estado de verificación post-OTA para rollback seguro
+    bool isOtaPending() const;
+    void setOtaPending(bool pending);
+    uint8_t incrementOtaBootFails();
+    void clearOtaPending();
+
     void update();
     void save();
 
@@ -28,11 +41,18 @@ private:
     static const char KEY_STATION[];
     static const char KEY_VOLUME[];
     static const char KEY_PRESETS[];
+    static const char KEY_WIFI_SSID[];
+    static const char KEY_WIFI_PASS[];
+    static const char KEY_OTA_PENDING[];
+    static const char KEY_OTA_FAILS[];
 
     Preferences m_prefs;
-    uint8_t m_station;
-    uint8_t m_volume;
-    uint8_t m_presets[NUM_PRESETS];
+    uint8_t m_station = DEFAULT_STATION;
+    uint8_t m_volume = DEFAULT_VOLUME;
+    uint8_t m_presets[NUM_PRESETS] = {0};
+
+    String m_wifiSsid;
+    String m_wifiPass;
 
     bool m_dirty = false;
     uint32_t m_dirtySince = 0;

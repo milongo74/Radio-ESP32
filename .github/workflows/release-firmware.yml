@@ -1,0 +1,68 @@
+name: Release Firmware OTA
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Cache PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.platformio/cache
+          key: ${{ runner.os }}-pio-${{ hashFiles('platformio.ini') }}
+
+      - name: Install PlatformIO
+        run: pip install -U platformio
+
+      - name: Extract version from tag
+        id: ver
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VER="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+
+      - name: Patch FW_VERSION in include/config.h
+        run: |
+          sed -i 's/#define FW_VERSION.*/#define FW_VERSION        "${{ steps.ver.outputs.version }}"/' include/config.h
+          grep FW_VERSION include/config.h
+
+      - name: Build firmware
+        run: pio run -e esp32-s3-n16r8
+
+      - name: Prepare release artifacts
+        run: |
+          mkdir -p release_assets
+          cp .pio/build/esp32-s3-n16r8/firmware.bin release_assets/firmware.bin
+          cat <<EOF > release_assets/version.json
+          {
+            "version": "${{ steps.ver.outputs.version }}",
+            "url": "https://github.com/${{ github.repository }}/releases/download/${{ steps.ver.outputs.tag }}/firmware.bin"
+          }
+          EOF
+          cat release_assets/version.json
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release_assets/firmware.bin
+            release_assets/version.json
+          generate_release_notes: true

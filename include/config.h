@@ -33,7 +33,8 @@
 #define PRESET_COUNT 5
 
 // ---- Comportamiento ----
-#define STATION_COUNT_MAX 20
+#define FW_VERSION        "1.0.0"
+#define STATION_COUNT_MAX 32
 #define VOLUME_STEPS  21
 #define DEFAULT_VOLUME 8
 #define DEFAULT_STATION 0
@@ -47,10 +48,23 @@
 #define BTN_REPEAT_RATE_VOL_MS     65    // Intervalo de repetición de volumen (~15 pasos/s)
 #define BTN_REPEAT_RATE_STATION_MS 650   // Intervalo de repetición de emisora (~1.5 emisoras/s)
 #define BTN_LONG_PRESS_MS          2000  // Tiempo de pulsación larga para memorizar preset (ms)
+#define BTN_RESCUE_HOLD_MS         8000  // Mantener OK 8s para abrir/cerrar portal WiFi de rescate
 
-// ---- OTA (Actualización inalámbrica) ----
+// ---- OTA local y remoto (GitHub Releases + stations.json) ----
 #define OTA_HOSTNAME "radio-esp32"
 #define OTA_PORT     3232
+
+#define REMOTE_OTA_MANIFEST_URL    "https://github.com/milongo74/Radio-ESP32/releases/latest/download/version.json"
+#define REMOTE_STATIONS_URL        "https://raw.githubusercontent.com/milongo74/Radio-ESP32/main/stations.json"
+#define REMOTE_CHECK_INITIAL_MS    (15UL * 1000UL)             // 15 s tras conectar WiFi
+#define REMOTE_CHECK_INTERVAL_MS   (6UL * 60UL * 60UL * 1000UL) // Cada 6 horas en Standby
+
+// ---- Seguridad Rollback OTA y Portal de Rescate ----
+#define OTA_STABLE_CONFIRM_MS      (20UL * 1000UL)             // 20 s conectado a WiFi para confirmar OTA
+#define OTA_ROLLBACK_NO_WIFI_MS    (3UL * 60UL * 1000UL)       // 3 min sin WiFi tras OTA -> rollback automático
+#define OTA_MAX_BOOT_FAILS         3                           // 3 reinicios sin confirmar -> rollback automático
+#define WIFI_RESCUE_TIMEOUT_MS     (2UL * 60UL * 1000UL)       // 2 min sin WiFi -> abre AP de rescate
+#define RESCUE_AP_SSID             "Radio-Config"
 
 // ---- NTP y Reloj ----
 #define NTP_SERVER1  "pool.ntp.org"
