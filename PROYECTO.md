@@ -13,7 +13,7 @@ Radio de streaming por Internet de sobremesa, autónoma y de cero mantenimiento,
 | **MCU** | ESP32-S3 N16R8 DevKitC-1 montado sobre placa base de expansión con bornas de tornillo y doble hilera de pines |
 | **Alimentación** | Fuente **5 V / 2 A** cableada **en estrella**: un par de cables directo desde la fuente al MAX98357A y otro par independiente a la placa ESP32-S3 |
 | **Desacoplo del amplificador** | **Electrolítico de 470 µF + cerámico de 100 nF** soldados directamente sobre `VIN–GND` del MAX98357A |
-| **Amplificador** | MAX98357A — `BCLK`/`LRC`/`DIN` por I2S (actualmente mediante cables Dupont en banco), `SD` a `VIN`, **`GAIN` al aire (9 dB)** |
+| **Amplificador** | MAX98357A — `BCLK`/`LRC`/`DIN` por I2S (actualmente mediante cables Dupont en banco), `SD` al aire (sin conectar, confirmado), **`GAIN` al aire (9 dB)** |
 | **Transductor acústico** | Conjunto acústico sellado completo de **Google Nest Mini (2ª Gen)** (cono 40 mm, 4 Ω en su cámara original), conectado por par rojo/negro a las bornas `OUT+`/`OUT−` del MAX98357A |
 | **Pantalla** | OLED SH1106 1.3" 128×64 de 4 pines (`U8g2` Software I2C en GPIO 8/9). **Operativa y validada** |
 | **Controles físicos (10 botones)** | **Cruceta de 5 direcciones** (montada ya en las torretas traseras del frontal 3D) + **barra de 5 *presets*** (montada en su soporte impreso 3D), todos con común a `GND` y `INPUT_PULLUP` interno. **Operativos y validados** |
@@ -28,7 +28,7 @@ Radio de streaming por Internet de sobremesa, autónoma y de cero mantenimiento,
 | I2S BCLK | `4` | Reloj de bit I2S |
 | I2S LRC | `5` | Word Select / Left-Right Clock |
 | I2S DIN (DOUT) | `6` | Datos PCM hacia MAX98357A |
-| I2S SD_MODE | **Al aire (flotante)** | *Estado real actual.* Para mono L=R lo habitual es fijarlo a `VIN` (canal izquierdo); dejarlo definido evita estados ambiguos según el breakout. |
+| I2S SD_MODE | **Al aire (sin conectar, confirmado)** | *Estado real actual.* No está conectado a `VIN` ni a `GND`. |
 | I2S GAIN | **Sin conectar (9 dB)** | Tabla real datasheet MAX98357A: `100k→GND`=15 dB · `GND`=12 dB · **Flotante=9 dB** · `VIN`=6 dB · `100k→VIN`=3 dB |
 | OLED SCL | `9` | Software I2C (`U8G2_SH1106_128X64_NONAME_F_SW_I2C`) |
 | OLED SDA | `8` | Dirección `0x3C` (vista frontal conector arriba, izq→der: `1:VDD→3V3`, `2:GND`, `3:SCK→9`, `4:SDA→8`) |
