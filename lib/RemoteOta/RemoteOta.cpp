@@ -6,6 +6,7 @@
 #include <Update.h>
 #include <WiFiClientSecure.h>
 #include <esp_ota_ops.h>
+#include <mbedtls/sha256.h>
 
 #include "../../include/config.h"
 
@@ -136,10 +137,17 @@ RemoteOta::Result RemoteOta::checkAndUpdate(ConfigStorage& cfg,
         return Result::ManifestError;
     }
 
-    const char* remoteVer = doc["version"] | "";
-    const char* binUrl    = doc["url"]     | "";
+    const char* remoteVer    = doc["version"] | "";
+    const char* binUrl       = doc["url"]     | "";
+    const char* expectedSha  = doc["sha256"]  | "";
     if (strlen(remoteVer) == 0 || strlen(binUrl) < 8) {
         setStatus("Manifiesto incompleto");
+        return Result::ManifestError;
+    }
+
+    bool verifySha = (strlen(expectedSha) == 64);
+    if (!verifySha && strlen(expectedSha) > 0) {
+        setStatus("SHA-256 invalido en manifiesto");
         return Result::ManifestError;
     }
 
@@ -219,6 +227,12 @@ RemoteOta::Result RemoteOta::checkAndUpdate(ConfigStorage& cfg,
     uint8_t lastPct = 255;
     uint32_t lastDataMs = millis();
 
+    mbedtls_sha256_context shaCtx;
+    if (verifySha) {
+        mbedtls_sha256_init(&shaCtx);
+        mbedtls_sha256_starts(&shaCtx, 0);
+    }
+
     while (written < (size_t)contentLength) {
         size_t avail = stream->available();
         if (avail > 0) {
@@ -226,10 +240,14 @@ RemoteOta::Result RemoteOta::checkAndUpdate(ConfigStorage& cfg,
             int readBytes = stream->readBytes(buff.get(), toRead);
             if (readBytes > 0) {
                 lastDataMs = millis();
+                if (verifySha) {
+                    mbedtls_sha256_update(&shaCtx, buff.get(), (size_t)readBytes);
+                }
                 size_t w = Update.write(buff.get(), (size_t)readBytes);
                 if (w != (size_t)readBytes) {
                     setStatus("Error escribiendo flash");
                     Serial.printf("[ota] Update.write fallo: %s\n", Update.errorString());
+                    if (verifySha) mbedtls_sha256_free(&shaCtx);
                     Update.abort();
                     if (onError) onError("Write Fail");
                     binHttp.end();
@@ -252,6 +270,7 @@ RemoteOta::Result RemoteOta::checkAndUpdate(ConfigStorage& cfg,
             }
             if (millis() - lastDataMs > 15000) {
                 setStatus("Timeout descarga OTA");
+                if (verifySha) mbedtls_sha256_free(&shaCtx);
                 Update.abort();
                 if (onError) onError("Timeout");
                 binHttp.end();
@@ -265,6 +284,29 @@ RemoteOta::Result RemoteOta::checkAndUpdate(ConfigStorage& cfg,
 
     binHttp.end();
     binClient.stop();
+
+    if (verifySha) {
+        uint8_t hash[32];
+        mbedtls_sha256_finish(&shaCtx, hash);
+        mbedtls_sha256_free(&shaCtx);
+
+        char computedSha[65];
+        for (int i = 0; i < 32; ++i) {
+            snprintf(computedSha + (i * 2), 3, "%02x", hash[i]);
+        }
+        computedSha[64] = '\0';
+
+        if (strcasecmp(computedSha, expectedSha) != 0) {
+            setStatus("SHA-256 no coincide");
+            Serial.printf("[ota] ERROR SHA-256: esperado=%s calculado=%s\n", expectedSha, computedSha);
+            Update.abort();
+            if (onError) onError("Bad SHA256");
+            return Result::FlashError;
+        }
+        Serial.printf("[ota] SHA-256 verificado OK: %s\n", computedSha);
+    } else {
+        Serial.println("[ota] Aviso: version.json sin campo sha256; omitiendo verificacion de hash");
+    }
 
     if (written != (size_t)contentLength || !Update.end(true)) {
         setStatus("Verificacion OTA fallida");

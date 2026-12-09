@@ -29,7 +29,7 @@ void RadioApp::setup() {
 
     m_audio.begin();
     m_eqMode = 0;
-    m_audio.setTone(0, 0, 0); // EQ Plana por defecto para evaluar sonido nativo v3.4.7
+    m_audio.setTone(0, 0, 0); // EQ Plana por defecto para evaluar sonido nativo v3.4.4
     m_audio.setStateHandler([this](AudioEngine::State st) { onAudioEvent(st); });
     m_audio.setInfoHandler([this](uint8_t ev, const char* msg) { onAudioInfo(ev, msg); });
 
@@ -684,7 +684,6 @@ void RadioApp::savePreset(uint8_t id) {
     m_config.setPreset(id, curSt);
     m_config.save();
     m_display.showPresetSaved(id + 1, stationGet(curSt).name);
-    m_audio.beepConfirm();
     Serial.printf("[preset] Memorizado Preset %u -> emisora %u (%s)\n",
                   (unsigned)(id + 1), (unsigned)curSt, stationGet(curSt).name);
 }

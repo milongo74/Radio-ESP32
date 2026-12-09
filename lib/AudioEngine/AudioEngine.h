@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 #include <Audio.h>
+#include <atomic>
 #include <functional>
 
 #include "../../include/config.h"
@@ -23,9 +24,8 @@ public:
     void stop();
     void setVolume(uint8_t vol);
     void setTone(int8_t low, int8_t mid, int8_t high);
-    void beepConfirm();
 
-    uint8_t volume()        { return m_volCache; }
+    uint8_t volume()        { return m_targetVol.load(std::memory_order_relaxed); }
     bool isRunning()        { return m_runningCache; }
     State state()           { return m_state; }
     uint32_t sampleRate()   { return m_rateCache; }
@@ -53,16 +53,15 @@ private:
     StateHandler m_stateHandler;
     InfoHandler  m_infoHandler;
 
-    char              m_url[256]       = {0};
-    volatile bool     m_active         = false;
-    volatile uint8_t  m_volCache       = DEFAULT_VOLUME;
-    volatile bool     m_runningCache   = false;
-    volatile uint32_t m_rateCache      = 0;
-    volatile uint32_t m_bufFilledCache = 0;
-    volatile uint32_t m_bufFreeCache   = 0;
+    char                 m_url[256]       = {0};
+    volatile bool        m_active         = false;
+    std::atomic<uint8_t> m_targetVol{DEFAULT_VOLUME};
+    volatile bool        m_runningCache   = false;
+    volatile uint32_t    m_rateCache      = 0;
+    volatile uint32_t    m_bufFilledCache = 0;
+    volatile uint32_t    m_bufFreeCache   = 0;
 
     // Control de rampa anti-chasquido (Anti-pop)
-    uint8_t  m_targetVol       = DEFAULT_VOLUME;
     uint8_t  m_currentVol      = DEFAULT_VOLUME;
     bool     m_fadeInPending   = false;
     bool     m_fadingIn        = false;

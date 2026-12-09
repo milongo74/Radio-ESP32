@@ -51,10 +51,12 @@ jobs:
         run: |
           mkdir -p release_assets
           cp .pio/build/esp32-s3-n16r8/firmware.bin release_assets/firmware.bin
+          SHA256=$(sha256sum release_assets/firmware.bin | awk '{print $1}')
           cat <<EOF > release_assets/version.json
           {
             "version": "${{ steps.ver.outputs.version }}",
-            "url": "https://github.com/${{ github.repository }}/releases/download/${{ steps.ver.outputs.tag }}/firmware.bin"
+            "url": "https://github.com/${{ github.repository }}/releases/download/${{ steps.ver.outputs.tag }}/firmware.bin",
+            "sha256": "${SHA256}"
           }
           EOF
           cat release_assets/version.json

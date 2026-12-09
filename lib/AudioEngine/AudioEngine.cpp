@@ -14,16 +14,13 @@ AudioEngine* AudioEngine::instance() { return s_instance; }
 // ---------------------------------------------------------------------------------------
 
 enum : uint8_t {
-    CMD_SET_VOLUME = 1,
-    CMD_CONNECT,
+    CMD_CONNECT = 1,
     CMD_STOP,
-    CMD_BEEP,
     CMD_SET_TONE
 };
 
 struct AudioMsg {
     uint8_t cmd;
-    uint8_t vol;
     int8_t  toneLow;
     int8_t  toneMid;
     int8_t  toneHigh;
@@ -69,10 +66,9 @@ void AudioEngine::begin() {
     m_audio->setAudioTaskCore(1); // Decodificador/I2S en Core 1 (aislado del Wi-Fi en Core 0)
     m_audio->forceMono(true);
     m_audio->setVolumeSteps(VOLUME_STEPS);
-    m_targetVol = DEFAULT_VOLUME;
+    m_targetVol.store(DEFAULT_VOLUME, std::memory_order_relaxed);
     m_currentVol = 0;
     m_audio->setVolume(0, 1);
-    m_volCache = DEFAULT_VOLUME;
 
     xTaskCreatePinnedToCore(
         AudioEngine::taskEntry, "audioplay",
@@ -128,15 +124,6 @@ void AudioEngine::taskLoop() {
 
         if (xQueueReceive(s_audioQueue, &msg, waitTicks) == pdPASS) {
             switch (msg.cmd) {
-                case CMD_SET_VOLUME:
-                    m_targetVol = msg.vol;
-                    m_volCache = msg.vol;
-                    if (!m_fadeInPending && !m_fadingIn) {
-                        m_currentVol = msg.vol;
-                        m_audio->setVolume(msg.vol, 1);
-                    }
-                    break;
-
                 case CMD_CONNECT: {
                     // Colapsar comandos CONNECT repetidos si el usuario pulsó rápido varias veces
                     AudioMsg peekMsg;
@@ -180,10 +167,6 @@ void AudioEngine::taskLoop() {
                     setState(State::Stopped);
                     break;
 
-                case CMD_BEEP:
-                    // En ESP32-audioI2S 3.4.4 el canal i2s_std es interno; el aviso se muestra en OLED.
-                    break;
-
                 case CMD_SET_TONE:
                     m_audio->setTone((float)msg.toneLow, (float)msg.toneMid, (float)msg.toneHigh);
                     Serial.printf("[audio] EQ aplicado: graves=%+d dB, medios=%+d dB, agudos=%+d dB\n",
@@ -208,7 +191,8 @@ void AudioEngine::taskLoop() {
                     }
                 }
 
-                // Lógica de Fade-In suave anti-chasquido
+                // Lógica de Fade-In suave anti-chasquido + volumen atómico ("último gana")
+                const uint8_t targetVol = m_targetVol.load(std::memory_order_relaxed);
                 if (m_fadeInPending) {
                     uint32_t now = millis();
                     bool streamReady = (m_audio->getSampleRate() > 0 && m_audio->inBufferFilled() >= 8000) ||
@@ -229,17 +213,17 @@ void AudioEngine::taskLoop() {
                     uint32_t now = millis();
                     if (now - m_lastFadeStepMs >= 8) {
                         m_lastFadeStepMs = now;
-                        if (m_currentVol < m_targetVol) {
+                        if (m_currentVol < targetVol) {
                             m_currentVol++;
                             m_audio->setVolume(m_currentVol, 1);
                         } else {
-                            m_currentVol = m_targetVol;
+                            m_currentVol = targetVol;
                             m_audio->setVolume(m_currentVol, 1);
                             m_fadingIn = false;
                         }
                     }
-                } else if (m_currentVol != m_targetVol) {
-                    m_currentVol = m_targetVol;
+                } else if (m_currentVol != targetVol) {
+                    m_currentVol = targetVol;
                     m_audio->setVolume(m_currentVol, 1);
                 }
 
@@ -247,7 +231,6 @@ void AudioEngine::taskLoop() {
                 m_rateCache      = m_audio->getSampleRate();
                 m_bufFilledCache = m_audio->inBufferFilled();
                 m_bufFreeCache   = m_audio->inBufferFree();
-                m_volCache       = m_targetVol;
 
                 if (!m_runningCache) {
                     Serial.println("[audio] Stream interrumpido involuntariamente (caida de conexion/servidor)");
@@ -290,23 +273,22 @@ void AudioEngine::play(const char* url) {
     m.cmd = CMD_CONNECT;
     if (url) strncpy(m.url, url, sizeof(m.url) - 1);
     m.url[sizeof(m.url) - 1] = '\0';
-    xQueueSend(s_audioQueue, &m, 0);
+    if (xQueueSend(s_audioQueue, &m, pdMS_TO_TICKS(20)) != pdPASS) {
+        Serial.println("[audio] WARN: cola llena al enviar CMD_CONNECT");
+    }
 }
 
 void AudioEngine::stop() {
     if (!s_audioQueue) return;
     AudioMsg m = {};
     m.cmd = CMD_STOP;
-    xQueueSend(s_audioQueue, &m, 0);
+    if (xQueueSend(s_audioQueue, &m, pdMS_TO_TICKS(50)) != pdPASS) {
+        Serial.println("[audio] WARN: cola llena al enviar CMD_STOP");
+    }
 }
 
 void AudioEngine::setVolume(uint8_t vol) {
-    if (!s_audioQueue) return;
-    AudioMsg m = {};
-    m.cmd = CMD_SET_VOLUME;
-    m.vol = vol;
-    xQueueSend(s_audioQueue, &m, 0);
-    m_volCache = vol;
+    m_targetVol.store(vol, std::memory_order_relaxed);
 }
 
 void AudioEngine::setTone(int8_t low, int8_t mid, int8_t high) {
@@ -316,14 +298,9 @@ void AudioEngine::setTone(int8_t low, int8_t mid, int8_t high) {
     m.toneLow = low;
     m.toneMid = mid;
     m.toneHigh = high;
-    xQueueSend(s_audioQueue, &m, 0);
-}
-
-void AudioEngine::beepConfirm() {
-    if (!s_audioQueue) return;
-    AudioMsg m = {};
-    m.cmd = CMD_BEEP;
-    xQueueSend(s_audioQueue, &m, 0);
+    if (xQueueSend(s_audioQueue, &m, pdMS_TO_TICKS(20)) != pdPASS) {
+        Serial.println("[audio] WARN: cola llena al enviar CMD_SET_TONE");
+    }
 }
 
 void AudioEngine::handleInfoText(const char* text) {
