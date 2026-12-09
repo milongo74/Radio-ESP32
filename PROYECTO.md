@@ -35,9 +35,9 @@ Radio de streaming por Internet de sobremesa, autónoma y de cero mantenimiento,
 | Cruceta UP (Vol+) | `10` | Repetición rápida continua (retardo 280 ms, cadencia 65 ms ≈ 15 pasos/s) |
 | Cruceta DOWN (Vol−) | `11` | Repetición rápida continua (cadencia 65 ms) |
 | Cruceta OK (Power / Rescate) | `12` | Pulsación corta: Standby / Wake · **Mantener 8 s**: abre/cierra portal Wi-Fi `Radio-Config` |
-| Cruceta PREV (Emisora −) | `1` | Repetición cadenciada (650 ms); despierta de Standby |
-| Cruceta NEXT (Emisora +) | `2` | Repetición cadenciada (650 ms); despierta de Standby |
-| Preset 1 .. 5 | `38, 39, 40, 41, 42` | Libres de PSRAM Octal. Pulsación corta: cargar emisora · **Pulsación larga (> 2 s)**: memorizar con aviso OLED + doble tono I2S |
+| Cruceta PREV (Emisora −) | `13` | Repetición cadenciada (650 ms); despierta de Standby |
+| Cruceta NEXT (Emisora +) | `14` | Repetición cadenciada (650 ms); despierta de Standby |
+| Preset 1 .. 5 | `7, 15, 16, 17, 18` | Todos en lateral `J1`, libres de PSRAM Octal. Pulsación corta: cargar emisora · **Pulsación larga (> 2 s)**: memorizar con aviso OLED |
 
 ---
 

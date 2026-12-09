@@ -10,7 +10,7 @@ void InputController::begin() {
     m_btns[3] = {PIN_BTN_PREV, Event::PrevStation,   Event::None,         0,                  true,  BTN_REPEAT_RATE_STATION_MS, HIGH, 0, 0, 0, false, false};
     m_btns[4] = {PIN_BTN_NEXT, Event::NextStation,   Event::None,         0,                  true,  BTN_REPEAT_RATE_STATION_MS, HIGH, 0, 0, 0, false, false};
 
-    // 5 botones de presets (GPIO 38-42): pulsación corta = cargar, pulsación larga (>2s) = memorizar
+    // 5 botones de presets (GPIO 7, 15-18): pulsación corta = cargar, pulsación larga (>2s) = memorizar
     m_btns[5] = {PIN_PRESET_1, Event::PresetRecall1, Event::PresetSave1,  BTN_LONG_PRESS_MS,  false, 0,                          HIGH, 0, 0, 0, false, false};
     m_btns[6] = {PIN_PRESET_2, Event::PresetRecall2, Event::PresetSave2,  BTN_LONG_PRESS_MS,  false, 0,                          HIGH, 0, 0, 0, false, false};
     m_btns[7] = {PIN_PRESET_3, Event::PresetRecall3, Event::PresetSave3,  BTN_LONG_PRESS_MS,  false, 0,                          HIGH, 0, 0, 0, false, false};

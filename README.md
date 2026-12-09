@@ -14,8 +14,8 @@ Diseñada para un uso cotidiano inmediato y fiable: arranca en modo reposo segur
 | **Audio I2S** | MAX98357A Clase D (Mono) | `BCLK=4`, `LRC=5`, `DIN=6`, `SD` al aire (sin conectar, confirmado), `GAIN` al aire (**9 dB**) |
 | **Transductor** | Cámara acústica completa Google Nest Mini (2ª Gen, 40 mm, 4 Ω) | Conectada a `OUT+`/`OUT-`; anclada al frontal con 4 bridas |
 | **Pantalla** | OLED SH1106 1.3" 128×64 I2C (4 pines) | `SDA=8`, `SCL=9` (`0x3C`, Software I2C con `U8g2`) |
-| **Cruceta (5 botones)** | Navegación y volumen (común a `GND`, `INPUT_PULLUP`) | `UP=10` (Vol+), `DOWN=11` (Vol−), `OK=12` (Standby / 8 s Portal WiFi), `PREV=1`, `NEXT=2` |
-| **Presets (5 botones)** | Memorias directas 1–5 (común a `GND`, `INPUT_PULLUP`) | `P1=38`, `P2=39`, `P3=40`, `P4=41`, `P5=42` (corta: cargar / >2 s: guardar) |
+| **Cruceta (5 botones)** | Navegación y volumen (común a `GND`, `INPUT_PULLUP`) | `UP=10` (Vol+), `DOWN=11` (Vol−), `OK=12` (Standby / 8 s Portal WiFi), `PREV=13`, `NEXT=14` |
+| **Presets (5 botones)** | Memorias directas 1–5 (común a `GND`, `INPUT_PULLUP`) | `P1=7`, `P2=15`, `P3=16`, `P4=17`, `P5=18` (corta: cargar / >2 s: guardar; todo en lateral `J1`) |
 | **Chasis y Soportes** | Caja de madera + frontal y soportes impresos en PLA | Frontal `165 × 136 × 3 mm` y generadores paramétricos en `hardware/` |
 | **Alimentación** | Fuente 5 V / 2 A cableada **en estrella** | Ramal directo al MAX98357A (**470 µF + 100 nF** soldados en `VIN–GND`) y ramal independiente al ESP32-S3 |
 
@@ -25,8 +25,8 @@ Diseñada para un uso cotidiano inmediato y fiable: arranca en modo reposo segur
 
 ## Características Principales
 
-* **Motor de Audio Aislado (Dual-Core)**: Decodificación MP3, AAC y HLS (`m3u8`) en una tarea FreeRTOS dedicada en el Core 0 apoyada en 8 MB de PSRAM Octal, con cola no bloqueante, transiciones *anti-pop* (fundidos digitales suaves) y autorreconexión ante cortes de CDN.
-* **5 Memorias Físicas (*Presets*)**: Pulsación corta para sintonizar al instante (incluso despertando desde Standby); pulsación larga (> 2 s) para memorizar la emisora actual con confirmación en pantalla OLED y doble tono sinusoidal generado por I2S.
+* **Motor de Audio Aislado (Dual-Core)**: Decodificación MP3, AAC (incl. HE-AAC/SBR), FLAC, Opus, Vorbis y HLS (`m3u8`) con `ESP32-audioI2S` 3.4.4 sobre `i2s_std`, apoyada en 8 MB de PSRAM Octal. La red y la cola de comandos corren en una tarea FreeRTOS en Core 0, mientras el decodificador y la salida I2S se aíslan en Core 1 (`setAudioTaskCore(1)`), con transiciones *anti-pop* (fundidos digitales suaves) y autorreconexión ante cortes de CDN.
+* **5 Memorias Físicas (*Presets*)**: Pulsación corta para sintonizar al instante (incluso despertando desde Standby); pulsación larga (> 2 s) para memorizar la emisora actual con confirmación en pantalla OLED.
 * **Interfaz OLED con Protección Anti-*Burn-in***:
   * **En reproducción**: Indicador `n/N`, nombre de emisora centrado, hora local y clima actual de Vigo con iconos día/noche.
   * **En reposo (Standby)**: Brillo atenuado, **4 diseños rotativos** cada 2 minutos (reloj digital vertical o reloj analógico con segundero alternando izquierda/derecha junto al panel meteorológico dual **Vigo + Yecla**) y **apagado nocturno automático** de pantalla entre las `01:00` y las `06:00`.
@@ -49,10 +49,9 @@ src/
   main.cpp                  → Punto de entrada y diagnóstico de motivo de reset
   RadioApp.{h,cpp}          → Orquestador principal (Wi-Fi, roaming, UI, audio, OTA, comandos serie)
 lib/
-  AudioEngine/              → Tarea FreeRTOS en Core 0, cola de comandos, anti-pop, beeps I2S y EQ
+  AudioEngine/              → Tarea FreeRTOS de red/cola en Core 0, anti-pop y EQ; decodificador I2S en Core 1
   ConfigStorage/            → Persistencia en NVS (emisora, volumen, 5 presets, Wi-Fi, flags OTA)
   DisplayManager/           → Interfaz OLED SH1106 (reproducción, 4 caras standby, iconos clima, OTA)
-  ESP32-audioI2S/           → Librería de decodificación MP3/AAC/FLAC/HLS vendorizada
   InputController/          → Lectura de 10 botones con debounce, repetición continua y pulsación larga
   RemoteOta/                → Cliente HTTPS Pull OTA contra GitHub Releases y control de rollback
   Stations/                 → Gestor de emisoras en LittleFS (/stations.json) y sincronización remota
@@ -69,6 +68,8 @@ stations.json               → Catálogo maestro de 20 emisoras sincronizable e
 ---
 
 ## Compilación y Carga (PlatformIO)
+
+Plataforma: **pioarduino `platform-espressif32` 54.03.21-2** (Arduino Core 3.2.1 / ESP-IDF 5.4) y **`schreibfaul1/ESP32-audioI2S` 3.4.4** como dependencia externa (`platformio.ini`).
 
 ```bash
 # 1. Configurar credenciales Wi-Fi por defecto (primera vez)

@@ -17,19 +17,19 @@
 #define PIN_OLED_SDA 8
 #define OLED_ADDR    0x3C
 
-// ---- Botones (cruceta 5 direcciones) ----
+// ---- Botones (cruceta 5 direcciones, lado J1: GPIO 10-14) ----
 #define PIN_BTN_UP   10   // subir volumen
 #define PIN_BTN_DOWN 11   // bajar volumen
 #define PIN_BTN_OK   12   // power / standby
-#define PIN_BTN_PREV 1    // emisora anterior
-#define PIN_BTN_NEXT 2    // siguiente emisora
+#define PIN_BTN_PREV 13   // emisora anterior
+#define PIN_BTN_NEXT 14   // siguiente emisora
 
-// ---- Botones (5 Presets: GPIO 38-42, libres de PSRAM Octal) ----
-#define PIN_PRESET_1 38
-#define PIN_PRESET_2 39
-#define PIN_PRESET_3 40
-#define PIN_PRESET_4 41
-#define PIN_PRESET_5 42
+// ---- Botones (5 Presets, lado J1: GPIO 7, 15-18, libres de PSRAM Octal) ----
+#define PIN_PRESET_1 7
+#define PIN_PRESET_2 15
+#define PIN_PRESET_3 16
+#define PIN_PRESET_4 17
+#define PIN_PRESET_5 18
 #define PRESET_COUNT 5
 
 // ---- Comportamiento ----
