@@ -43,10 +43,10 @@
 #define VOLUME_OVERLAY_MS 2000
 
 // ---- Pulsación continua / auto-repetición de botones ----
-#define BTN_DEBOUNCE_MS            30    // Antirrebote básico de contacto (ms)
-#define BTN_REPEAT_DELAY_MS        280   // Tiempo de pulsación para iniciar repetición continua (ms)
-#define BTN_REPEAT_RATE_VOL_MS     65    // Intervalo de repetición de volumen (~15 pasos/s)
-#define BTN_REPEAT_RATE_STATION_MS 650   // Intervalo de repetición de emisora (~1.5 emisoras/s)
+#define BTN_DEBOUNCE_MS            15    // Antirrebote básico de contacto (ms)
+#define BTN_REPEAT_DELAY_MS        180   // Tiempo de pulsación para iniciar repetición continua (ms)
+#define BTN_REPEAT_RATE_VOL_MS     45    // Intervalo de repetición de volumen (~22 pasos/s, 0..21 en <1 s)
+#define BTN_REPEAT_RATE_STATION_MS 500   // Intervalo de repetición de emisora (2 emisoras/s)
 #define BTN_LONG_PRESS_MS          2000  // Tiempo de pulsación larga para memorizar preset (ms)
 #define BTN_RESCUE_HOLD_MS         8000  // Mantener OK 8s para abrir/cerrar portal WiFi de rescate
 

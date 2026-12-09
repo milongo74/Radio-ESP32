@@ -30,6 +30,7 @@ void DisplayManager::renderStation(uint8_t index, uint8_t count, const char* nam
         wake();
     }
     m_overlay = Overlay::None; // Cancelar cualquier overlay (como volumen) para ver la emisora
+    m_volOverlayDrawn = false;
     m_stationIndex = index;
     m_stationCount = count;
     strncpy(m_stationName, name ? name : "", sizeof(m_stationName) - 1);
@@ -38,6 +39,9 @@ void DisplayManager::renderStation(uint8_t index, uint8_t count, const char* nam
 }
 
 void DisplayManager::showVolume(uint8_t vol) {
+    if (m_overlay != Overlay::Volume) {
+        m_volOverlayDrawn = false;
+    }
     m_overlay = Overlay::Volume;
     m_overlayValue = vol;
     m_overlayUntil = millis() + VOLUME_OVERLAY_MS;
@@ -50,6 +54,7 @@ void DisplayManager::showPresetSaved(uint8_t presetNum, const char* stationName)
         m_stationName[sizeof(m_stationName) - 1] = '\0';
     }
     m_overlay = Overlay::PresetSaved;
+    m_volOverlayDrawn = false;
     m_overlayValue = presetNum;
     m_overlayUntil = millis() + 2000;
     m_dirty = true;
@@ -67,6 +72,8 @@ void DisplayManager::setBufferPercent(uint8_t percent) {
 }
 
 void DisplayManager::showStandby() {
+    m_overlay = Overlay::None;
+    m_volOverlayDrawn = false;
     if (!m_standby) {
         m_standby = true;
         if (m_present) {
@@ -89,6 +96,8 @@ void DisplayManager::showStandby() {
 void DisplayManager::wake() {
     if (m_standby) {
         m_standby = false;
+        m_overlay = Overlay::None;
+        m_volOverlayDrawn = false;
         m_inNightPowerSave = false;
         if (m_present) {
             m_disp.setPowerSave(0);
@@ -121,11 +130,16 @@ void DisplayManager::update(uint32_t now) {
 
     if (m_overlay != Overlay::None && now >= m_overlayUntil) {
         m_overlay = Overlay::None;
+        m_volOverlayDrawn = false;
         m_dirty = true;
     }
 
     if (m_dirty) {
-        Serial.printf("[display] update -> calling draw(), station='%s', standby=%d\n", m_stationName, m_standby ? 1 : 0);
+        // Durante cambios continuos de volumen, limitar el refresco OLED (~11 fps) para que
+        // Software I2C no frene el bucle de botones; el primer paso y el valor final siempre se dibujan.
+        if (m_overlay == Overlay::Volume && m_volOverlayDrawn && (now - m_lastVolDrawMs) < 90) {
+            return;
+        }
         draw();
         m_dirty = false;
     }
@@ -135,7 +149,14 @@ void DisplayManager::draw() {
     if (m_overlay == Overlay::Volume) {
         m_disp.clearBuffer();
         drawVolumeBar(m_overlayValue);
-        m_disp.sendBuffer();
+        if (!m_volOverlayDrawn) {
+            m_disp.sendBuffer();
+            m_volOverlayDrawn = true;
+        } else {
+            // Solo enviar la mitad inferior (barra y número: filas de tiles 4..7, Y=32..63)
+            m_disp.updateDisplayArea(0, 4, 16, 4);
+        }
+        m_lastVolDrawMs = millis();
         return;
     }
     if (m_overlay == Overlay::PresetSaved) {

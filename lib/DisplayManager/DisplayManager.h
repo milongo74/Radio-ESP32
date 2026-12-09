@@ -55,6 +55,8 @@ private:
     Overlay m_overlay = Overlay::None;
     uint8_t m_overlayValue = 0;
     uint32_t m_overlayUntil = 0;
+    bool m_volOverlayDrawn = false;
+    uint32_t m_lastVolDrawMs = 0;
 
     int8_t m_lastMin = -1;
     int8_t m_lastSec = -1;

@@ -69,9 +69,16 @@ void InputController::update() {
                             push(b.ev);
                         }
                     } else {
-                        if ((now - b.lastRepeatTime) >= b.repeatRateMs) {
-                            b.lastRepeatTime = now;
+                        // Compensar posibles bloqueos breves de loop() (p. ej. refresco OLED SW I2C)
+                        // sin perder cadencia de repetición continua, acotando a 3 pasos por iteración.
+                        uint8_t emitted = 0;
+                        while ((now - b.lastRepeatTime) >= b.repeatRateMs && emitted < 3) {
+                            b.lastRepeatTime += b.repeatRateMs;
                             push(b.ev);
+                            emitted++;
+                        }
+                        if ((now - b.lastRepeatTime) > (uint32_t)b.repeatRateMs * 3) {
+                            b.lastRepeatTime = now;
                         }
                     }
                 }
