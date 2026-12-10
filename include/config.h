@@ -42,6 +42,25 @@
 #define NVS_WRITE_DELAY_MS 1000
 #define VOLUME_OVERLAY_MS 2000
 
+// ---- DSP revisable (MAX98357A + driver Nest Mini) ----
+// Cada ajuste se puede descartar por separado poniendo su flag a 0.
+#define DSP_HIGHPASS_ENABLED        1
+#define DSP_HIGHPASS_FC_HZ          90     // paso alto suave de 1 polo; quita excursion sin adelgazar voces
+#define DSP_FALLBACK_SAMPLE_RATE_HZ 44100  // solo si aun no se conoce la frecuencia del stream (SR_48K no activo en 3.4.4)
+
+// EQ0 arranca plana (0/0/0). La EQ sustractiva vive en los modos EQ 1-3 de RadioApp,
+// reescritos sin realces; no se aplica ningun corte global por defecto.
+#define DSP_SUBTRACTIVE_EQ_ENABLED  1   // habilita los modos EQ 1-3 sustractivos
+
+#define DSP_STATION_TRIM_ENABLED    1
+#define DSP_STATION_TRIM_MIN_DB     (-9)   // "trimDb" opcional por emisora en stations.json
+#define DSP_STATION_TRIM_MAX_DB     0      // nunca positivo: no se gana nivel a costa de recorte
+
+#define DSP_VOLUME_CEILING_ENABLED  0   // apagado por defecto: no recortar el volumen maximo; el soft clipper ya protege los picos
+#define DSP_VOLUME_CEILING_STEP     18     // techo sobre VOLUME_STEPS=21; subir a 21 para desactivar en la practica
+#define DSP_PEAK_CEILING_ENABLED    1
+#define DSP_PEAK_CEILING_Q15        29204  // ~-1 dBFS, rodilla suave por encima
+
 // ---- Pulsación continua / auto-repetición de botones ----
 #define BTN_DEBOUNCE_MS            15    // Antirrebote básico de contacto (ms)
 #define BTN_REPEAT_DELAY_MS        180   // Tiempo de pulsación para iniciar repetición continua (ms)

@@ -11,29 +11,30 @@ namespace {
 struct DefaultStationDef {
     const char* name;
     const char* url;
+    int8_t trimDb;
 };
 
 static const DefaultStationDef DEFAULT_STATIONS[] = {
-    {"SER Radio Vigo",         "http://playerservices.streamtheworld.com/api/livestream-redirect/SER_ASO_VIGO.mp3"},
-    {"Onda Cero Vigo",         "http://playerservices.streamtheworld.com/api/livestream-redirect/OC_VIGOAAC.aac"},
-    {"Radio Galega",           "https://crtvg-radiogalega-hls.flumotion.cloud/playlist.m3u8"},
-    {"Son Galicia Radio",      "https://crtvg-songalicia-hls.flumotion.cloud/playlist.m3u8"},
-    {"Radio Nacional Galicia", "http://dispatcher.rndfnk.com/crtve/rne1/gal/aac/high"},
-    {"COPE Vigo",              "http://wecast-bl01.flumotion.com/copesedes/vigo.mp3"},
-    {"Radio 5 Galicia",        "http://dispatcher.rndfnk.com/crtve/rne5/lcg/aac/high"},
-    {"Europa FM Vigo",         "http://playerservices.streamtheworld.com/api/livestream-redirect/EFM_VIGOAAC.aac"},
-    {"LOS40 Vigo",             "http://playerservices.streamtheworld.com/api/livestream-redirect/LOS40_ASO_VIGO.mp3"},
-    {"LOS40 Classic Vigo",     "http://playerservices.streamtheworld.com/api/livestream-redirect/LOS40CL_ASO_VIGO.mp3"},
-    {"Cadena Dial",            "http://playerservices.streamtheworld.com/api/livestream-redirect/CADENADIAL.mp3"},
-    {"Kiss FM",                "https://adhandler.kissfmradio.cires21.com/get_link?url=https://bbkissfm.kissfmradio.cires21.com:8443/bbkissfm/mp3/icecast.audio&gdpr=0&gdpr_consent=false"},
-    {"Melodia FM",             "http://playerservices.streamtheworld.com/api/livestream-redirect/MELODIA_FMAAC.aac"},
-    {"Cadena 100",             "http://flucast09-h-cloud.flumotion.com/cope/cadena100.mp3"},
-    {"Radio Galega Musica",    "https://crtvg-radiogalega-musica-hls.flumotion.cloud/playlist.m3u8"},
-    {"Radiolé",                "http://playerservices.streamtheworld.com/api/livestream-redirect/RADIOLE.mp3"},
-    {"Radio Swiss Jazz",       "http://stream.srg-ssr.ch/srgssr/rsj/aac/192"},
-    {"Radio Swiss Classic",    "http://stream.srg-ssr.ch/srgssr/rsc_de/aac/192"},
-    {"FIP Radio France",       "http://icecast.radiofrance.fr/fip-hifi.aac"},
-    {"SomaFM Groove Salad",    "http://ice1.somafm.com/groovesalad-128-aac"}
+    {"SER Radio Vigo",         "http://playerservices.streamtheworld.com/api/livestream-redirect/SER_ASO_VIGO.mp3", 0},
+    {"Onda Cero Vigo",         "http://playerservices.streamtheworld.com/api/livestream-redirect/OC_VIGOAAC.aac", 0},
+    {"Radio Galega",           "https://crtvg-radiogalega-hls.flumotion.cloud/playlist.m3u8", 0},
+    {"Son Galicia Radio",      "https://crtvg-songalicia-hls.flumotion.cloud/playlist.m3u8", 0},
+    {"Radio Nacional Galicia", "http://dispatcher.rndfnk.com/crtve/rne1/gal/aac/high", 0},
+    {"COPE Vigo",              "http://wecast-bl01.flumotion.com/copesedes/vigo.mp3", 0},
+    {"Radio 5 Galicia",        "http://dispatcher.rndfnk.com/crtve/rne5/lcg/aac/high", 0},
+    {"Europa FM Vigo",         "http://playerservices.streamtheworld.com/api/livestream-redirect/EFM_VIGOAAC.aac", 0},
+    {"LOS40 Vigo",             "http://playerservices.streamtheworld.com/api/livestream-redirect/LOS40_ASO_VIGO.mp3", 0},
+    {"LOS40 Classic Vigo",     "http://playerservices.streamtheworld.com/api/livestream-redirect/LOS40CL_ASO_VIGO.mp3", 0},
+    {"Cadena Dial",            "http://playerservices.streamtheworld.com/api/livestream-redirect/CADENADIAL.mp3", 0},
+    {"Kiss FM",                "https://adhandler.kissfmradio.cires21.com/get_link?url=https://bbkissfm.kissfmradio.cires21.com:8443/bbkissfm/mp3/icecast.audio&gdpr=0&gdpr_consent=false", 0},
+    {"Melodia FM",             "http://playerservices.streamtheworld.com/api/livestream-redirect/MELODIA_FMAAC.aac", 0},
+    {"Cadena 100",             "http://flucast09-h-cloud.flumotion.com/cope/cadena100.mp3", 0},
+    {"Radio Galega Musica",    "https://crtvg-radiogalega-musica-hls.flumotion.cloud/playlist.m3u8", 0},
+    {"Radiolé",                "http://playerservices.streamtheworld.com/api/livestream-redirect/RADIOLE.mp3", 0},
+    {"Radio Swiss Jazz",       "http://stream.srg-ssr.ch/srgssr/rsj/aac/192", 0},
+    {"Radio Swiss Classic",    "http://stream.srg-ssr.ch/srgssr/rsc_de/aac/192", 0},
+    {"FIP Radio France",       "http://icecast.radiofrance.fr/fip-hifi.aac", 0},
+    {"SomaFM Groove Salad",    "http://ice1.somafm.com/groovesalad-128-aac", 0}
 };
 
 static constexpr uint8_t DEFAULT_STATION_COUNT =
@@ -53,6 +54,7 @@ void loadDefaultStations() {
         s_stations[i].name[sizeof(s_stations[i].name) - 1] = '\0';
         strncpy(s_stations[i].url, DEFAULT_STATIONS[i].url, sizeof(s_stations[i].url) - 1);
         s_stations[i].url[sizeof(s_stations[i].url) - 1] = '\0';
+        s_stations[i].trimDb = DEFAULT_STATIONS[i].trimDb;
         s_stationCount++;
     }
     s_loadedFromFs = false;
@@ -94,6 +96,10 @@ bool parseAndApplyJson(const String& payload, bool* changedOut) {
         temp[count].name[sizeof(temp[count].name) - 1] = '\0';
         strncpy(temp[count].url, url, sizeof(temp[count].url) - 1);
         temp[count].url[sizeof(temp[count].url) - 1] = '\0';
+        int trim = obj["trimDb"] | 0;
+        if (trim < DSP_STATION_TRIM_MIN_DB) trim = DSP_STATION_TRIM_MIN_DB;
+        if (trim > DSP_STATION_TRIM_MAX_DB) trim = DSP_STATION_TRIM_MAX_DB;
+        temp[count].trimDb = (int8_t)trim;
         count++;
     }
 
@@ -106,7 +112,8 @@ bool parseAndApplyJson(const String& payload, bool* changedOut) {
     if (!changed) {
         for (uint8_t i = 0; i < count; ++i) {
             if (strcmp(temp[i].name, s_stations[i].name) != 0 ||
-                strcmp(temp[i].url, s_stations[i].url) != 0) {
+                strcmp(temp[i].url, s_stations[i].url) != 0 ||
+                temp[i].trimDb != s_stations[i].trimDb) {
                 changed = true;
                 break;
             }

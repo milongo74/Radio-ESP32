@@ -7,6 +7,7 @@
 struct Station {
     char name[48];
     char url[192];
+    int8_t trimDb;  // ganancia por emisora, solo atenuacion (0 = sin cambio)
 };
 
 // Acceso a la lista dinámica de emisoras (LittleFS /stations.json con respaldo embebido)

@@ -29,7 +29,7 @@ void RadioApp::setup() {
 
     m_audio.begin();
     m_eqMode = 0;
-    m_audio.setTone(0, 0, 0); // EQ Plana por defecto para evaluar sonido nativo v3.4.4
+    m_audio.setTone(0, 0, 0); // EQ0 plana por defecto; la sustractiva esta en los modos EQ 1-3
     m_audio.setStateHandler([this](AudioEngine::State st) { onAudioEvent(st); });
     m_audio.setInfoHandler([this](uint8_t ev, const char* msg) { onAudioInfo(ev, msg); });
 
@@ -674,6 +674,7 @@ void RadioApp::playStation(uint8_t idx) {
     m_display.renderStation(idx, total, st.name);
     m_display.setBufferPercent(0);
 
+    m_audio.setStationTrimDb(st.trimDb);
     m_audio.play(st.url);
 }
 
@@ -699,6 +700,9 @@ void RadioApp::recallPreset(uint8_t id) {
 
 void RadioApp::syncVolume() {
     uint8_t vol = m_config.volume();
+#if DSP_VOLUME_CEILING_ENABLED
+    if (vol > DSP_VOLUME_CEILING_STEP) vol = DSP_VOLUME_CEILING_STEP;
+#endif
     m_audio.setVolume(vol);
 }
 
@@ -710,16 +714,16 @@ void RadioApp::applyEqMode(uint8_t mode) {
             m_audio.setTone(0, 0, 0);
             break;
         case 1:
-            Serial.println("[cmd] EQ 1: Calida suave (+4 / -2 / 0 dB)");
-            m_audio.setTone(4, -2, 0);
+            Serial.println("[cmd] EQ 1: Calida suave sustractiva (0 / -2 / -4 dB)");
+            m_audio.setTone(0, -2, -4);
             break;
         case 2:
-            Serial.println("[cmd] EQ 2: Home Mini (+6 / -4 / +1 dB)");
-            m_audio.setTone(6, -4, 1);
+            Serial.println("[cmd] EQ 2: Home Mini sustractiva (-2 / -4 / -1 dB)");
+            m_audio.setTone(-2, -4, -1);
             break;
         case 3:
-            Serial.println("[cmd] EQ 3: Graves fuerte (+6 / -6 / +2 dB)");
-            m_audio.setTone(6, -6, 2);
+            Serial.println("[cmd] EQ 3: Voz clara sustractiva (-4 / -2 / 0 dB)");
+            m_audio.setTone(-4, -2, 0);
             break;
     }
 }
