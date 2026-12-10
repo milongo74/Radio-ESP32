@@ -29,6 +29,68 @@ struct AudioMsg {
 
 static QueueHandle_t s_audioQueue = nullptr;
 
+// ---- DSP por muestra (gancho debil de ESP32-audioI2S 3.4.4, tras volumen y EQ) ----
+// Buffer estereo entrelazado int16 a la frecuencia NATIVA del stream: SR_48K no esta
+// activo en 3.4.4, asi que no se puede asumir 48 kHz. La frecuencia real la publica
+// taskLoop en un atomic y el coeficiente del paso alto se recalcula si cambia.
+// Todo es descartable por flags en config.h.
+namespace {
+std::atomic<int32_t>  s_trimQ15{32768};       // 1.0 en Q15
+std::atomic<bool>     s_dspReset{true};
+std::atomic<uint32_t> s_streamRateHz{0};      // frecuencia real del stream, 0 = aun desconocida
+float s_hpPrevIn[2] = {0.0f, 0.0f};
+float s_hpPrevOut[2] = {0.0f, 0.0f};
+float s_hpAlpha = 1.0f;
+uint32_t s_hpRateHz = 0;  // frecuencia para la que esta calculado s_hpAlpha (solo tarea de audio)
+
+void dspResetState() {
+    s_hpPrevIn[0] = s_hpPrevIn[1] = 0.0f;
+    s_hpPrevOut[0] = s_hpPrevOut[1] = 0.0f;
+}
+
+inline int16_t dspSample(int16_t in, int ch) {
+    float x = (float)in;
+#if DSP_HIGHPASS_ENABLED
+    float y = s_hpAlpha * (s_hpPrevOut[ch] + x - s_hpPrevIn[ch]);
+    s_hpPrevIn[ch] = x;
+    s_hpPrevOut[ch] = y;
+    x = y;
+#endif
+#if DSP_STATION_TRIM_ENABLED
+    x = x * (float)s_trimQ15.load(std::memory_order_relaxed) / 32768.0f;
+#endif
+#if DSP_PEAK_CEILING_ENABLED
+    const float thr = (float)DSP_PEAK_CEILING_Q15;
+    if (x > thr)       x = thr + (x - thr) * 0.25f;   // rodilla suave, no recorte duro
+    else if (x < -thr) x = -thr + (x + thr) * 0.25f;
+#endif
+    if (x > 32767.0f) x = 32767.0f;
+    if (x < -32768.0f) x = -32768.0f;
+    return (int16_t)x;
+}
+} // namespace
+
+void audio_process_i2s(int16_t* outBuff, int32_t validSamples, bool* continueI2S) {
+    // La libreria inicializa continueI2S a false: sin esto, silencio.
+    if (continueI2S) *continueI2S = true;
+    if (!outBuff || validSamples <= 0) return;
+#if DSP_HIGHPASS_ENABLED
+    uint32_t rate = s_streamRateHz.load(std::memory_order_relaxed);
+    if (rate == 0) rate = DSP_FALLBACK_SAMPLE_RATE_HZ;
+    if (rate != s_hpRateHz) {
+        // alpha = RC/(RC+dt), RC = 1/(2*pi*fc), con la frecuencia real del stream
+        s_hpAlpha = 1.0f / (1.0f + (6.2831853f * DSP_HIGHPASS_FC_HZ / (float)rate));
+        s_hpRateHz = rate;
+        dspResetState();
+    }
+#endif
+    if (s_dspReset.exchange(false, std::memory_order_relaxed)) dspResetState();
+    for (int32_t i = 0; i < validSamples; ++i) {
+        outBuff[2 * i]     = dspSample(outBuff[2 * i], 0);
+        outBuff[2 * i + 1] = dspSample(outBuff[2 * i + 1], 1);
+    }
+}
+
 AudioEngine::AudioEngine() { s_instance = this; }
 
 void AudioEngine::begin() {
@@ -137,6 +199,7 @@ void AudioEngine::taskLoop() {
 
                     performFadeOut();
                     m_audio->stopSong();
+                    s_dspReset.store(true, std::memory_order_relaxed);
 
                     m_audio->setVolume(0, 1);
                     m_currentVol = 0;
@@ -229,6 +292,7 @@ void AudioEngine::taskLoop() {
 
                 m_runningCache   = m_audio->isRunning();
                 m_rateCache      = m_audio->getSampleRate();
+                s_streamRateHz.store(m_rateCache, std::memory_order_relaxed);
                 m_bufFilledCache = m_audio->inBufferFilled();
                 m_bufFreeCache   = m_audio->inBufferFree();
 
@@ -239,6 +303,7 @@ void AudioEngine::taskLoop() {
                 }
             } else {
                 m_rateCache      = 0;
+                s_streamRateHz.store(0, std::memory_order_relaxed);
                 m_bufFilledCache = 0;
                 m_bufFreeCache   = 0;
 
@@ -261,6 +326,7 @@ void AudioEngine::taskLoop() {
             }
         } else {
             m_rateCache      = 0;
+            s_streamRateHz.store(0, std::memory_order_relaxed);
             m_bufFilledCache = 0;
             m_bufFreeCache   = 0;
         }
@@ -288,7 +354,21 @@ void AudioEngine::stop() {
 }
 
 void AudioEngine::setVolume(uint8_t vol) {
+#if DSP_VOLUME_CEILING_ENABLED
+    if (vol > DSP_VOLUME_CEILING_STEP) vol = DSP_VOLUME_CEILING_STEP;
+#endif
     m_targetVol.store(vol, std::memory_order_relaxed);
+}
+
+void AudioEngine::setStationTrimDb(int8_t trimDb) {
+    if (trimDb < DSP_STATION_TRIM_MIN_DB) trimDb = DSP_STATION_TRIM_MIN_DB;
+    if (trimDb > DSP_STATION_TRIM_MAX_DB) trimDb = DSP_STATION_TRIM_MAX_DB;
+    m_stationTrimDb.store(trimDb, std::memory_order_relaxed);
+    // 10^(dB/20) en Q15, tabla para -9..0 dB
+    static const int32_t kTrimQ15[] = {11627,13045,14637,16423,18427,20675,23198,26029,29205,32768};
+    s_trimQ15.store(kTrimQ15[trimDb - DSP_STATION_TRIM_MIN_DB], std::memory_order_relaxed);
+    s_dspReset.store(true, std::memory_order_relaxed);
+    Serial.printf("[audio] Trim de emisora: %+d dB\n", (int)trimDb);
 }
 
 void AudioEngine::setTone(int8_t low, int8_t mid, int8_t high) {
