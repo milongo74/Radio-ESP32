@@ -25,7 +25,7 @@ Diseñada para un uso cotidiano inmediato y fiable: arranca en modo reposo segur
 
 ## Características Principales
 
-* **Motor de Audio Aislado (Dual-Core)**: Decodificación MP3, AAC (incl. HE-AAC/SBR), FLAC, Opus, Vorbis y HLS (`m3u8`) con `ESP32-audioI2S` 3.4.4 sobre `i2s_std`, apoyada en 8 MB de PSRAM Octal. La red y la cola de comandos corren en una tarea FreeRTOS en Core 0, mientras el decodificador y la salida I2S se aíslan en Core 1 (`setAudioTaskCore(1)`), con transiciones *anti-pop* (fundidos digitales suaves) y autorreconexión ante cortes de CDN.
+* **Motor de Audio Aislado (Dual-Core) + DSP de Volumen Limpio**: Decodificación MP3, AAC (incl. HE-AAC/SBR), FLAC, Opus, Vorbis y HLS (`m3u8`) con `ESP32-audioI2S` 3.4.4 sobre `i2s_std`, apoyada en 8 MB de PSRAM Octal. La red y la cola de comandos corren en una tarea FreeRTOS en Core 0 (con volumen atómico *último gana*), mientras el decodificador y la salida I2S se aíslan en Core 1 (`setAudioTaskCore(1)`). Incluye cadena DSP por muestra en `audio_process_i2s` (paso alto 1 polo a 90 Hz adaptado a la frecuencia nativa del stream, atenuación opcional `trimDb` por emisora en `stations.json`, *soft clipper* a ~−1 dBFS y modos EQ 1–3 sustractivos sin realces, todo activable por flags en `include/config.h`), transiciones *anti-pop* y autorreconexión ante cortes de CDN.
 * **5 Memorias Físicas (*Presets*)**: Pulsación corta para sintonizar al instante (incluso despertando desde Standby); pulsación larga (> 2 s) para memorizar la emisora actual con confirmación en pantalla OLED.
 * **Interfaz OLED v3 (UTF-8 completo) con Protección Anti-*Burn-in***:
   * **En reproducción (Estilo Hi-Fi Dial)**: Cabecera limpia (`▶ n/N` + hora local o alerta `Sin Wi-Fi`), **nombre completo de emisora garantizado** en 1–2 líneas balanceadas (`_tf` UTF-8), **dial dinámico** adaptado al catálogo de emisoras, estado `Conectando...`, **ticker ICY** con *marquee* sustituyendo al dial cuando el stream envía canción/programa, y *overlays* Hi-Fi de Volumen (21 bloques), Memoria Guardada y Ecualizador (manteniendo `OK` 1,5 s).
@@ -49,7 +49,7 @@ src/
   main.cpp                  → Punto de entrada y diagnóstico de motivo de reset
   RadioApp.{h,cpp}          → Orquestador principal (Wi-Fi, roaming, UI, audio, OTA, comandos serie)
 lib/
-  AudioEngine/              → Tarea FreeRTOS de red/cola en Core 0, anti-pop y EQ; decodificador I2S en Core 1
+  AudioEngine/              → Tarea FreeRTOS de red/cola en Core 0 (volumen atómico), anti-pop, EQ sustractiva y DSP I2S (HPF 90 Hz, trimDb, soft clipper) en Core 1
   ConfigStorage/            → Persistencia en NVS (emisora, volumen, 5 presets, Wi-Fi, flags OTA)
   DailyContent/             → Cliente HTTPS con ETag/Bearer y caché LittleFS para daily.json (eventos/refranes)
   DisplayManager/           → Interfaz OLED SH1106 v3 (Standby 4 vistas, Reproducción Hi-Fi Dial/ICY, WeatherIcons.h)

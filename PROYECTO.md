@@ -57,7 +57,7 @@ Librerías externas (`platformio.ini`):
 |---|---|
 | `src/main.cpp` | Arranque, neutralización en enlace de `esp_brownout_init` (`-Wl,--wrap=esp_brownout_init`), registro de `esp_reset_reason()` y bucle principal de `RadioApp` |
 | `src/RadioApp.{h,cpp}` | Orquestador: Wi-Fi con *roaming* BSSID, máquina de standby, eventos de entrada, comandos serie, coordinación de OTA local/remoto y telemetría `[beat]` cada 5 s |
-| `lib/AudioEngine/` | Construcción diferida de `Audio` en `begin()`, tarea de red (`audioplay`, prioridad 1 en **Core 0**) + tarea interna de decodificación/I2S (`PeriodicTask` fijada al **Core 1**), cola no bloqueante (`xQueueCreate(10)`), fundidos *anti-pop*, volumen logarítmico (`setVolume(vol, 1)`) y control de EQ (`setTone`) |
+| `lib/AudioEngine/` | Construcción diferida de `Audio` en `begin()`, tarea de red (`audioplay`, prioridad 1 en **Core 0**) + tarea interna de decodificación/I2S (`PeriodicTask` fijada al **Core 1**), cola de control (`xQueueCreate(10)`), volumen atómico *último gana*, fundidos *anti-pop*, EQ sustractiva (`setTone`) y DSP por muestra en `audio_process_i2s` (paso alto 90 Hz con frecuencia nativa, `trimDb` por emisora y *soft clipper* ~−1 dBFS) |
 | `lib/InputController/` | Máquina de estados para **10 botones** con *debounce* (30 ms), auto-repetición diferenciada y doble umbral de pulsación larga (`OK`: 1,5 s EQ / 8 s rescate Wi-Fi; *presets*: 2 s memorizar) |
 | `lib/DisplayManager/` | Interfaz OLED SH1106 v3 (UTF-8 `_tf` + `WeatherIcons.h`): reproducción estilo **Hi-Fi Dial** dinámico con nombre completo en 1–2 líneas, ticker **ICY** (*marquee*), *overlays* de volumen/preset/EQ; **Standby de 4 vistas** en carrusel de 6 pasos (`Hora → Clima → Calendario → Hora → Clima → Diario`), flechas `< >` a altura variable, *pixel-shift* orbital, brillo adaptativo solar y apagado nocturno (`01:00–06:00`) con ojeada de 12 s |
 | `lib/DailyContent/` | Cliente HTTPS con `Authorization: Bearer` y `ETag` hacia `LittleFS` (`/daily.json`) para refranes, efemérides y eventos personales por fecha (`MM-DD` / `YYYY-MM-DD`) con alternancia 2:1 y 50 % |
@@ -67,7 +67,7 @@ Librerías externas (`platformio.ini`):
 | `lib/RemoteOta/` | Actualización Pull OTA contra GitHub Releases (`version.json` semver + descarga HTTPS de `.bin`) y guardián de **rollback automático** (`esp_ota_set_boot_partition`) tras 3 arranques fallidos o 3 min sin Wi-Fi post-OTA |
 | `lib/WebPortal/` | Servidor web en puerto `80` (`http://radio-esp32.local/`) + portal cautivo DNS en modo AP (`Radio-Config`): estado con frecuencia de audio (`Hz`), **selector de EQ en tiempo real (`EQ 0..3`)**, escaneo y guardado de Wi-Fi, subida manual de firmware `.bin` por navegador, sincronización de emisoras y comprobación OTA |
 | `hardware/` | Scripts Python (`manifold3d` + `trimesh`) y STLs verificados del frontal `165 × 136 × 3 mm` y soportes de cruceta y barra de *presets* (variantes PCB plana 1,6 mm y Dupont) |
-| `.github/workflows/` | `release-firmware.yml`: compilación automática en GitHub Actions al publicar tags `v*`, generando `firmware.bin` y `version.json` en GitHub Releases |
+| `.github/workflows/` | `ci-build.yml` (compilación en cada `push`/`PR` sobre `main`) y `release-firmware.yml` (compilación en tags `v*.*.*` generando `firmware.bin` + `version.json` con hash `sha256` en GitHub Releases) |
 
 ---
 
@@ -226,6 +226,16 @@ Para mantener la privacidad de eventos/cumpleaños sin comprometer el Pull OTA d
 - **UI Standby v3:** Eliminado el reloj analógico y los puntos inferiores. Carrusel automático de 6 pasos (`Hora → Clima → Calendario → Hora → Clima → Diario`) con navegación manual `PREV`/`NEXT` entre las 4 vistas (flechas `< >` a altura variable, pausa de cortesía 28 s), nuevo set de iconos 1-bit de contorno (`WeatherIcons.h`: `20×16` y `12×12`), calendario mensual real `L–D`, *pixel-shift* orbital, contraste adaptativo solar y ojeada nocturna de 12 s (`01:00–06:00`).
 - **UI Reproducción v3 (Hi-Fi Dial):** Cabecera limpia sin badges `P1..P5`, auto-ajuste UTF-8 completo (`_tf`) en 1–2 líneas balanceadas sin recortar emisoras largas, dial dinámico según `stationsCount()`, estado `Conectando...`, ticker ICY filtrado (`StreamTitle` vía puente *thread-safe* Core 0 → Core 1) con *marquee* sustituyendo al dial, acceso al EQ manteniendo `OK` 1,5 s (sin conflicto con el volumen continuo en `UP`/`DOWN`) y despertar directo con `Preset 1..5` desde Standby.
 - **Contenido diario (`DailyContent`):** Nuevo módulo con caché `LittleFS` (`/daily.json` + `/daily.etag`) y soporte de repositorio privado en GitHub mediante token `Read-only` en `include/secrets.h`.
+
+### P17 — DSP de volumen limpio (paso alto 90 Hz, `trimDb` por emisora, *soft clipper* y EQ sustractiva) [IMPLEMENTADO Y VALIDADO — 11/12/2026]
+- **Objetivo:** Exprimir el máximo volumen limpio del conjunto MAX98357A (5 V) + altavoz sellado de 40 mm sin romper en subgraves ni sufrir saltos de nivel entre emisoras habladas y musicales comerciales.
+- **Implementación (`AudioEngine`, `Stations`, `RadioApp`, `DisplayManager`, `WebPortal`, `stations.json`):**
+  - **Paso alto 1 polo a `90 Hz`** (`DSP_HIGHPASS_ENABLED`) en el gancho `audio_process_i2s` (tras volumen/EQ, justo antes de I2S), recalculando el coeficiente con la frecuencia real del stream (`getSampleRate()`, con *fallback* `44100 Hz` al no estar activo `SR_48K`).
+  - **Atenuación por emisora (`trimDb`)** opcional en `stations.json` (`-9..0 dB`, `DSP_STATION_TRIM_ENABLED`), fijada a `-2 dB` en las 8 musicales comerciales más comprimidas.
+  - ***Soft clipper* ~−1 dBFS** (`DSP_PEAK_CEILING_ENABLED`, rodilla `0,25×` por encima de `29204` Q15) para suavizar picos a volumen máximo sin capar el rango (`DSP_VOLUME_CEILING_ENABLED = 0` por defecto).
+  - **Modos EQ 1–3 sustractivos sin realces** (`DSP_SUBTRACTIVE_EQ_ENABLED`): `0| Plana (0/0/0)`, `1| Cálida (0/-2/-4)`, `2| Nest (-2/-4/-1)` y `3| Voz (-4/-2/0)`, sincronizados en OLED y portal web.
+  - Cada bloque es descartable de forma independiente mediante flags en `include/config.h`.
+- **Validación en radio:** Validado de oído por OTA; emisoras con rango dinámico limpio (Radio Swiss Jazz AAC 192 kbps, SomaFM AAC 128 kbps) suenan muy limpias, mientras que la aspereza en PRISA (SER 96 kbps MP3, LOS40 128 kbps MP3) se debe a la compresión FM de origen y mejora con `trimDb` y `EQ 1`/`EQ 2`.
 
 ---
 
