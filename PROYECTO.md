@@ -233,7 +233,7 @@ Para mantener la privacidad de eventos/cumpleaños sin comprometer el Pull OTA d
   - **Paso alto 1 polo a `90 Hz`** (`DSP_HIGHPASS_ENABLED`) en el gancho `audio_process_i2s` (tras volumen/EQ, justo antes de I2S), recalculando el coeficiente con la frecuencia real del stream (`getSampleRate()`, con *fallback* `44100 Hz` al no estar activo `SR_48K`).
   - **Atenuación por emisora (`trimDb`)** opcional en `stations.json` (`-9..0 dB`, `DSP_STATION_TRIM_ENABLED`), fijada a `-2 dB` en las 8 musicales comerciales más comprimidas.
   - ***Soft clipper* ~−1 dBFS** (`DSP_PEAK_CEILING_ENABLED`, rodilla `0,25×` por encima de `29204` Q15) para suavizar picos a volumen máximo sin capar el rango (`DSP_VOLUME_CEILING_ENABLED = 0` por defecto).
-  - **Modos EQ 1–3 sustractivos sin realces** (`DSP_SUBTRACTIVE_EQ_ENABLED`): `0| Plana (0/0/0)`, `1| Cálida (0/-2/-4)`, `2| Nest (-2/-4/-1)` y `3| Voz (-4/-2/0)`, sincronizados en OLED y portal web.
+  - **Modos EQ 1–3 sustractivos sin realces** (`DSP_SUBTRACTIVE_EQ_ENABLED`): `0| Plana (0/0/0)`, `1| Cálida (0/-5/-10)`, `2| Nest (0/-8/-3)` (**por defecto al arrancar**, persistido en NVS) y `3| Voz (-10/0/-3)`, sincronizados en OLED y portal web.
   - Cada bloque es descartable de forma independiente mediante flags en `include/config.h`.
 - **Validación en radio:** Validado de oído por OTA; emisoras con rango dinámico limpio (Radio Swiss Jazz AAC 192 kbps, SomaFM AAC 128 kbps) suenan muy limpias, mientras que la aspereza en PRISA (SER 96 kbps MP3, LOS40 128 kbps MP3) se debe a la compresión FM de origen y mejora con `trimDb` y `EQ 1`/`EQ 2`.
 

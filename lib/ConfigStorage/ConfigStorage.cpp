@@ -5,6 +5,7 @@
 const char ConfigStorage::NVS_NAMESPACE[]   = "radio";
 const char ConfigStorage::KEY_STATION[]     = "station";
 const char ConfigStorage::KEY_VOLUME[]      = "volume";
+const char ConfigStorage::KEY_EQ_MODE[]     = "eq_mode";
 const char ConfigStorage::KEY_PRESETS[]     = "presets";
 const char ConfigStorage::KEY_WIFI_SSID[]   = "wifi_ssid";
 const char ConfigStorage::KEY_WIFI_PASS[]   = "wifi_pass";
@@ -20,8 +21,10 @@ void ConfigStorage::begin() {
     }
     m_station = m_prefs.getUChar(KEY_STATION, DEFAULT_STATION);
     m_volume  = m_prefs.getUChar(KEY_VOLUME, DEFAULT_VOLUME);
+    m_eqMode  = m_prefs.getUChar(KEY_EQ_MODE, DEFAULT_EQ_MODE);
     if (m_station >= STATION_COUNT_MAX) m_station = DEFAULT_STATION;
     if (m_volume  > VOLUME_STEPS)       m_volume  = VOLUME_STEPS;
+    if (m_eqMode  > 3)                  m_eqMode  = DEFAULT_EQ_MODE;
 
     size_t readLen = m_prefs.getBytes(KEY_PRESETS, m_presets, sizeof(m_presets));
     if (readLen != sizeof(m_presets)) {
@@ -119,6 +122,14 @@ void ConfigStorage::setVolume(uint8_t vol) {
     m_dirtySince = millis();
 }
 
+void ConfigStorage::setEqMode(uint8_t mode) {
+    mode %= 4;
+    if (mode == m_eqMode) return;
+    m_eqMode = mode;
+    m_dirty = true;
+    m_dirtySince = millis();
+}
+
 void ConfigStorage::setPreset(uint8_t idx, uint8_t stationIdx) {
     if (idx >= PRESET_COUNT) return;
     if (stationIdx >= STATION_COUNT_MAX) return;
@@ -138,6 +149,7 @@ void ConfigStorage::save() {
     if (!m_dirty) return;
     m_prefs.putUChar(KEY_STATION, m_station);
     m_prefs.putUChar(KEY_VOLUME, m_volume);
+    m_prefs.putUChar(KEY_EQ_MODE, m_eqMode);
     m_prefs.putBytes(KEY_PRESETS, m_presets, sizeof(m_presets));
     m_dirty = false;
 }

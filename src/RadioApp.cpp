@@ -29,8 +29,7 @@ void RadioApp::setup() {
     m_daily.begin();
 
     m_audio.begin();
-    m_eqMode = 0;
-    m_audio.setTone(0, 0, 0); // EQ0 plana por defecto; la sustractiva esta en los modos EQ 1-3
+    applyEqMode(m_config.eqMode());
     m_audio.setStateHandler([this](AudioEngine::State st) { onAudioEvent(st); });
     m_audio.setInfoHandler([this](uint8_t ev, const char* msg) { onAudioInfo(ev, msg); });
 
@@ -828,6 +827,7 @@ void RadioApp::syncVolume() {
 
 void RadioApp::applyEqMode(uint8_t mode) {
     m_eqMode = mode % 4;
+    m_config.setEqMode(m_eqMode);
     switch (m_eqMode) {
         case 0:
             Serial.println("[cmd] EQ 0: Plana (OFF)");
@@ -835,8 +835,8 @@ void RadioApp::applyEqMode(uint8_t mode) {
             break;
         case 1:
 #if DSP_SUBTRACTIVE_EQ_ENABLED
-            Serial.println("[cmd] EQ 1: Calida suave sustractiva (0 / -2 / -4 dB)");
-            m_audio.setTone(0, -2, -4);
+            Serial.println("[cmd] EQ 1: Calida sustractiva (0 / -5 / -10 dB)");
+            m_audio.setTone(0, -5, -10);
 #else
             Serial.println("[cmd] EQ 1: Calida suave (+4 / -2 / 0 dB)");
             m_audio.setTone(4, -2, 0);
@@ -844,8 +844,8 @@ void RadioApp::applyEqMode(uint8_t mode) {
             break;
         case 2:
 #if DSP_SUBTRACTIVE_EQ_ENABLED
-            Serial.println("[cmd] EQ 2: Home Mini sustractiva (-2 / -4 / -1 dB)");
-            m_audio.setTone(-2, -4, -1);
+            Serial.println("[cmd] EQ 2: Home Mini sustractiva (0 / -8 / -3 dB)");
+            m_audio.setTone(0, -8, -3);
 #else
             Serial.println("[cmd] EQ 2: Home Mini (+6 / -4 / +1 dB)");
             m_audio.setTone(6, -4, 1);
@@ -853,8 +853,8 @@ void RadioApp::applyEqMode(uint8_t mode) {
             break;
         case 3:
 #if DSP_SUBTRACTIVE_EQ_ENABLED
-            Serial.println("[cmd] EQ 3: Voz clara sustractiva (-4 / -2 / 0 dB)");
-            m_audio.setTone(-4, -2, 0);
+            Serial.println("[cmd] EQ 3: Voz clara sustractiva (-10 / 0 / -3 dB)");
+            m_audio.setTone(-10, 0, -3);
 #else
             Serial.println("[cmd] EQ 3: Graves fuerte (+6 / -6 / +2 dB)");
             m_audio.setTone(6, -6, 2);
