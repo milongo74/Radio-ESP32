@@ -15,7 +15,7 @@ Radio de streaming por Internet de sobremesa, autónoma y de cero mantenimiento,
 | **Desacoplo del amplificador** | **Electrolítico de 470 µF + cerámico de 100 nF** soldados directamente sobre `VIN–GND` del MAX98357A |
 | **Amplificador** | MAX98357A — `BCLK`/`LRC`/`DIN` por I2S (actualmente mediante cables Dupont en banco), `SD` al aire (sin conectar, confirmado), **`GAIN` al aire (9 dB)** |
 | **Transductor acústico** | Conjunto acústico sellado completo de **Google Nest Mini (2ª Gen)** (cono 40 mm, 4 Ω en su cámara original), conectado por par rojo/negro a las bornas `OUT+`/`OUT−` del MAX98357A |
-| **Pantalla** | OLED SH1106 1.3" 128×64 de 4 pines (`U8g2` Software I2C en GPIO 8/9). **Operativa y validada** |
+| **Pantalla** | OLED SH1106 1.3" 128×64 de 4 pines (`U8g2` Hardware I2C 400 kHz en GPIO 8/9 con recuperación de bus). **Operativa y validada** |
 | **Controles físicos (10 botones)** | **Cruceta de 5 direcciones** (montada ya en las torretas traseras del frontal 3D) + **barra de 5 *presets*** (montada en su soporte impreso 3D), todos con común a `GND` y `INPUT_PULLUP` interno. **Operativos y validados** |
 | **Mueble y soportes 3D** | Caja de madera mecanizada + panel frontal blanco impreso en PLA (`165 × 136 × 3 mm`, pared antitransparencia de 1,4 mm y 4 orejetas traseras para bridas del Nest Mini). Pendiente de ensamblar todo el conjunto dentro de la caja |
 
@@ -30,14 +30,14 @@ Radio de streaming por Internet de sobremesa, autónoma y de cero mantenimiento,
 | I2S DIN (DOUT) | `6` | Datos PCM hacia MAX98357A |
 | I2S SD_MODE | **Al aire (sin conectar, confirmado)** | *Estado real actual.* No está conectado a `VIN` ni a `GND`. |
 | I2S GAIN | **Sin conectar (9 dB)** | Tabla real datasheet MAX98357A: `100k→GND`=15 dB · `GND`=12 dB · **Flotante=9 dB** · `VIN`=6 dB · `100k→VIN`=3 dB |
-| OLED SCL | `9` | Software I2C (`U8G2_SH1106_128X64_NONAME_F_SW_I2C`) |
+| OLED SCL | `9` | Hardware I2C 400 kHz (`U8G2_SH1106_128X64_NONAME_F_HW_I2C`) con recuperación de bus en arranque |
 | OLED SDA | `8` | Dirección `0x3C` (vista frontal conector arriba, izq→der: `1:VDD→3V3`, `2:GND`, `3:SCK→9`, `4:SDA→8`) |
-| Cruceta UP (Vol+) | `10` | Repetición rápida continua (retardo 280 ms, cadencia 65 ms ≈ 15 pasos/s) |
-| Cruceta DOWN (Vol−) | `11` | Repetición rápida continua (cadencia 65 ms) |
-| Cruceta OK (Power / Rescate) | `12` | Pulsación corta: Standby / Wake · **Mantener 8 s**: abre/cierra portal Wi-Fi `Radio-Config` |
-| Cruceta PREV (Emisora −) | `13` | Repetición cadenciada (650 ms); despierta de Standby |
-| Cruceta NEXT (Emisora +) | `14` | Repetición cadenciada (650 ms); despierta de Standby |
-| Preset 1 .. 5 | `7, 15, 16, 17, 18` | Todos en lateral `J1`, libres de PSRAM Octal. Pulsación corta: cargar emisora · **Pulsación larga (> 2 s)**: memorizar con aviso OLED |
+| Cruceta UP (Vol+) | `10` | Repetición rápida continua (`180 ms` retardo, `45 ms` cadencia); en Standby nocturno activa ojeada 12 s |
+| Cruceta DOWN (Vol−) | `11` | Repetición rápida continua (`45 ms`); en Standby nocturno activa ojeada 12 s |
+| Cruceta OK (Power / EQ / Rescate) | `12` | Corta: Standby / Wake · **Mantener 1,5 s (en reproducción)**: ciclar EQ con overlay · **Mantener 8 s**: portal Wi-Fi `Radio-Config` |
+| Cruceta PREV (Emisora − / Vista −) | `13` | En reproducción: emisora anterior (`500 ms`) · **En Standby**: vista anterior del carrusel (28 s de pausa) o ojeada nocturna |
+| Cruceta NEXT (Emisora + / Vista +) | `14` | En reproducción: emisora siguiente (`500 ms`) · **En Standby**: vista siguiente del carrusel (28 s de pausa) o ojeada nocturna |
+| Preset 1 .. 5 | `7, 15, 16, 17, 18` | Todos en lateral `J1`, libres de PSRAM Octal. Corta: cargar emisora (despierta directo desde Standby) · **Larga (> 2 s)**: memorizar con aviso OLED |
 | Arranque (`BOOT`) | `0` (`GPIO0` → `4,7 kΩ` → `3V3`) | Pull-up externo en bornas para asegurar `GPIO0 = 1` antes que `EN` en arranques en frío |
 
 ---
@@ -58,9 +58,10 @@ Librerías externas (`platformio.ini`):
 | `src/main.cpp` | Arranque, neutralización en enlace de `esp_brownout_init` (`-Wl,--wrap=esp_brownout_init`), registro de `esp_reset_reason()` y bucle principal de `RadioApp` |
 | `src/RadioApp.{h,cpp}` | Orquestador: Wi-Fi con *roaming* BSSID, máquina de standby, eventos de entrada, comandos serie, coordinación de OTA local/remoto y telemetría `[beat]` cada 5 s |
 | `lib/AudioEngine/` | Construcción diferida de `Audio` en `begin()`, tarea de red (`audioplay`, prioridad 1 en **Core 0**) + tarea interna de decodificación/I2S (`PeriodicTask` fijada al **Core 1**), cola no bloqueante (`xQueueCreate(10)`), fundidos *anti-pop*, volumen logarítmico (`setVolume(vol, 1)`) y control de EQ (`setTone`) |
-| `lib/InputController/` | Máquina de estados para **10 botones** con *debounce* (30 ms), auto-repetición diferenciada y detección de pulsación larga (2 s para *presets*, 8 s en `OK` para rescate Wi-Fi) |
-| `lib/DisplayManager/` | Interfaz OLED SH1106: vista de reproducción, *overlays* de volumen y *preset* guardado, pantallas de progreso OTA/AP cautivo, **4 caras rotativas en Standby** (ciclo de 8 min, cambio cada 120 s) y **apagado nocturno (`01:00–06:00`)** |
-| `lib/WeatherService/` | Consulta HTTP única multicoordenada a Open-Meteo cada 15 min para **Vigo** (`42.2328, -8.7226`) y **Yecla** (`38.6136, -1.1144`), extrayendo temperatura, código WMO y horas exactas de orto/ocaso para iconos diurnos/nocturnos (caducidad a las 2 h) |
+| `lib/InputController/` | Máquina de estados para **10 botones** con *debounce* (30 ms), auto-repetición diferenciada y doble umbral de pulsación larga (`OK`: 1,5 s EQ / 8 s rescate Wi-Fi; *presets*: 2 s memorizar) |
+| `lib/DisplayManager/` | Interfaz OLED SH1106 v3 (UTF-8 `_tf` + `WeatherIcons.h`): reproducción estilo **Hi-Fi Dial** dinámico con nombre completo en 1–2 líneas, ticker **ICY** (*marquee*), *overlays* de volumen/preset/EQ; **Standby de 4 vistas** en carrusel de 6 pasos (`Hora → Clima → Calendario → Hora → Clima → Diario`), flechas `< >` a altura variable, *pixel-shift* orbital, brillo adaptativo solar y apagado nocturno (`01:00–06:00`) con ojeada de 12 s |
+| `lib/DailyContent/` | Cliente HTTPS con `Authorization: Bearer` y `ETag` hacia `LittleFS` (`/daily.json`) para refranes, efemérides y eventos personales por fecha (`MM-DD` / `YYYY-MM-DD`) con alternancia 2:1 y 50 % |
+| `lib/WeatherService/` | Consulta HTTP única multicoordenada a Open-Meteo (`forecast_days=1`) cada 15 min (con *backoff* `30 s → 60 s → 5 min` en fallo) para **Vigo** y **Yecla**, validación estricta JSON, `is_day` real, orto/ocaso y caducidad independiente de 2 h por ciudad |
 | `lib/ConfigStorage/` | Persistencia en NVS (`Preferences`, diferida 1 s): emisora, volumen, array de 5 *presets*, credenciales Wi-Fi personalizadas (con *fallback* a `include/secrets.h`) y contadores de validación post-OTA |
 | `lib/Stations/` | Catálogo de hasta `32` emisoras cargado desde `LittleFS` (`/stations.json`) con respaldo de 20 emisoras compilado en flash y sincronización HTTPS desde GitHub (`main/stations.json`) |
 | `lib/RemoteOta/` | Actualización Pull OTA contra GitHub Releases (`version.json` semver + descarga HTTPS de `.bin`) y guardián de **rollback automático** (`esp_ota_set_boot_partition`) tras 3 arranques fallidos o 3 min sin Wi-Fi post-OTA |
@@ -102,24 +103,54 @@ Librerías externas (`platformio.ini`):
 | Tecla | Acción |
 |---|---|
 | `+` / `-` | Subir / bajar volumen (`0..21`, persiste en NVS tras 1 s) |
-| `n` / `p` | Siguiente / anterior emisora (despierta si estaba en Standby) |
+| `n` / `p` | Siguiente / anterior emisora en reproducción (en Standby navega entre las 4 vistas) |
 | `1` .. `5` | Cargar *preset* 1 .. 5 (despierta si estaba en Standby) |
 | `s` | Alternar Standby / reproducción |
-| `e` | Rotar modo de ecualización (`0`: Plana por defecto · `1`: Cálida `+4/-2/0` · `2`: Home Mini `+6/-4/+1` · `3`: Graves fuerte `+6/-6/+2`) |
+| `e` | Rotar modo de ecualización (`0`: Plana · `1`: Cálida `+4/-2/0` · `2`: Nest/Home Mini `+6/-4/+1` · `3`: Graves+ `+6/-6/+2`) con *overlay* OLED |
 | `u` | Forzar comprobación inmediata de actualización Pull OTA en GitHub Releases |
 | `l` | Forzar sincronización inmediata de `stations.json` desde GitHub hacia `LittleFS` |
+| `d` | Forzar sincronización inmediata de `daily.json` desde GitHub privado hacia `LittleFS` |
 | `w` | Abrir / cerrar manualmente el portal cautivo Wi-Fi de rescate (`Radio-Config`) |
 | `r` | Reiniciar el ESP32-S3 |
 
 ---
 
-## Estado actual (07/12/2026)
+### Contrato de contenido diario (`daily.json` en repositorio privado de GitHub)
+
+Para mantener la privacidad de eventos/cumpleaños sin comprometer el Pull OTA del repositorio público `milongo74/Radio-ESP32`, `daily.json` se aloja en un **segundo repositorio privado** (p. ej. `milongo74/Radio-ESP32-data`) configurado en `include/secrets.h` (`REMOTE_DAILY_URL` + `REMOTE_DAILY_TOKEN` con permiso *Fine-grained PAT* `Contents: Read-only`):
+
+```json
+{
+  "version": 1,
+  "events": [
+    { "date": "05-14", "title": "¡Cumpleaños de Mamá!", "note": "Llamar por la mañana" },
+    { "date": "2026-12-24", "title": "Cena Nochebuena", "note": "21:00 en casa" }
+  ],
+  "days": {
+    "12-11": [
+      "En diciembre, se hielan las cañas y se asan castañas.",
+      "1948: La ONU aprueba la Declaración de Derechos Humanos."
+    ]
+  }
+}
+```
+
+- **Sincronización:** Al arrancar tras conectar Wi-Fi y cada 6 h en Standby usando `If-None-Match` (`ETag`) para evitar escrituras en `LittleFS` si el archivo no cambia. Si no hay contenido para hoy, la vista `Diario` se omite automáticamente del carrusel.
+- **Regla de turnos:** Sin evento hoy, alterna al 50 % entre los textos de `days["MM-DD"]`. Con evento hoy, muestra **Evento en vueltas 1 y 2** y **Refrán/Efeméride en vuelta 3** (alternando entre sí al 50 % si hay dos).
+- **Límites recomendados (UTF-8 en 128×64):** `days` ≤ 72 caracteres; `events.title` ≤ 20 caracteres; `events.note` ≤ 44 caracteres.
+
+---
+
+## Estado actual (11/12/2026)
 
 **Funcionando y confirmado:**
-- **Electrónica completa operativa en banco de pruebas** (verificada antes de cerrar en la caja de madera): ESP32-S3 sobre base de bornas, OLED SH1106, cruceta de 5 botones ya fijada al frontal 3D impreso, barra de 5 *presets* en su soporte 3D, conjunto acústico del Nest Mini 2ª Gen y fuente de 5 V / 2 A cableada en estrella con condensadores de 470 µF + 100 nF soldados en el MAX98357A.
-- **Audio dual-core sin bloqueos ni *pops***: tarea en Core 0 con hasta 6 pasadas de `m_audio.loop()` por tick para vaciar rápido la ventana TCP, fundidos suaves de entrada/salida, tono de confirmación I2S al guardar *presets* y reconexión automática cada 2 s si cae el stream.
-- **Pantalla OLED con protección anti-*burn-in* en Standby**: rotación cada 120 s entre 4 caras (`a1`–`d1`: reloj digital vertical o analógico con segundero a izquierda/derecha + columna meteorológica fija **Vigo y Yecla**), contraste reducido a `25` y apagado total del panel (`setPowerSave(1)`) de `01:00` a `06:00`.
-- **Ecosistema OTA y administración**: portal web local, AP cautivo automático a los 2 min sin Wi-Fi, *roaming* inteligente entre puntos de acceso del mismo SSID, sincronización remota de emisoras en `LittleFS` y Pull OTA desde GitHub con validación a los 20 s de Wi-Fi estable y *rollback* automático ante fallos.
+- **Electrónica completa operativa en banco de pruebas** (verificada antes de cerrar en la caja de madera): ESP32-S3 sobre base de bornas, OLED SH1106 (Hardware I2C 400 kHz), cruceta de 5 botones ya fijada al frontal 3D impreso, barra de 5 *presets* en su soporte 3D, conjunto acústico del Nest Mini 2ª Gen y fuente de 5 V / 2 A cableada en estrella con condensadores de 470 µF + 100 nF soldados en el MAX98357A.
+- **Audio dual-core sin bloqueos ni *pops***: tarea en Core 0 con drenaje rápido de TCP, fundidos suaves de entrada/salida, puente *thread-safe* para metadatos ICY (`StreamTitle`) hacia la UI y reconexión automática cada 2 s si cae el stream.
+- **Interfaz OLED v3 y meteorología auditada**:
+  - **Standby**: carrusel de 6 pasos (`Hora 15 s → Clima 12 s → Calendario 10 s → Hora 15 s → Clima 12 s → Diario 12 s`), navegación manual con `PREV`/`NEXT` entre las 4 vistas (flechas `< >` a altura variable, pausa de cortesía de 28 s), iconos 1-bit de contorno limpio, *pixel-shift* orbital, contraste adaptativo solar (`Día 70 / Noche 18`) y apagado nocturno (`01:00–06:00`) con ojeada de 12 s (`contraste 10`).
+  - **Reproducción (Hi-Fi Dial)**: cabecera limpia sin `P1..P5`, nombre completo en 1–2 líneas UTF-8, dial dinámico adaptado a `stationsCount()`, estado `Conectando...`, ticker ICY con *marquee* sustituyendo al dial, contraste adaptativo (`Día 180 / Noche 60`) y *overlays* de Volumen (21 bloques), Memoria Guardada y EQ (mantener `OK` 1,5 s).
+  - **Clima Open-Meteo (Vigo/Yecla)**: sin datos falsos *hardcoded*, *backoff* en fallos, validación estricta JSON, `is_day` real y caducidad independiente por ciudad.
+- **Ecosistema OTA y administración**: portal web local, AP cautivo automático a los 2 min sin Wi-Fi, *roaming* inteligente entre puntos de acceso del mismo SSID, sincronización remota de `stations.json` y `daily.json` en `LittleFS`, y Pull OTA desde GitHub con validación a los 20 s de Wi-Fi estable y *rollback* automático ante fallos.
 
 **Abierto / Pendiente:**
 1. **Techo de potencia y calidad del MAX98357A a 5 V (P2)**: Descartados en banco fuente de alimentación, ganancia `GAIN`, EQ, formato I2S y librería de audio (migrada a `pioarduino` + `ESP32-audioI2S v3.4.4`), el MAX98357A a 5 V (~2,5 W limpios en 4 Ω, sin filtro LC) se queda corto de volumen máximo para escuchar la radio por toda la casa. En valoración sustituirlo por **PCM5102A (DAC I2S) + TPA3118 PBTL mono** (o **TAS5805M**) alimentado a **12–14 V** + *buck* a 5 V.
@@ -189,6 +220,12 @@ Librerías externas (`platformio.ini`):
 - **Síntoma:** Tras dejar la radio desenchufada un tiempo (condensadores descargados), la primera reconexión dejaba la pantalla en negro y el firmware no arrancaba; solo se recuperaba pulsando Reset o desconectando y reconectando rápidamente.
 - **Diagnóstico:** Lectura directa por USB sin reiniciar (`esptool --before no-reset`) confirmó que el ESP32-S3 se quedaba detenido en **ROM Download Mode** (`RTC_CNTL_RESET_STATE_REG = 0x0000f041` → `POWERON_RESET`; `GPIO_STRAP_REG = 0x00000000` → `GPIO0 = 0` al muestrear `EN`, mientras que `GPIO_IN_REG = 0xfc067e01` ya mostraba `GPIO0 = 1` instantes después). Carrera RC en frío entre el pin `EN` y el pull-up interno débil de `GPIO0`.
 - **Solución:** **Resistencia pull-up externa de 4,7 kΩ entre `GPIO0` y `3V3`** en las bornas de la placa de expansión (acelera la carga de `GPIO0` para que alcance `3,3 V` antes que `EN`) + refuerzo en firmware en `DisplayManager::begin()` (retardo inicial de 250 ms, recuperación de bus I2C `recoverI2cBus` y sondeo ACK `probeI2cAck` en `0x3C`). Validado en arranques en frío sin fallos.
+
+### P16 — Rediseño integral UI OLED v3, auditoría meteorológica Vigo/Yecla y `daily.json` [IMPLEMENTADO — 11/12/2026]
+- **Auditoría Open-Meteo (`WeatherService`):** Corregidos 6 fallos que mostraban datos erróneos en Vigo/Yecla: eliminación de valores falsos *hardcoded* (`14 °C Sol` / `15 °C Lluvia`) en expiración, *backoff* rápido (`30 s → 60 s → 5 min`) tras errores HTTP/DNS, uso efectivo de `is_day` en pantalla, validación estricta del array JSON antes de sobrescribir, `&forecast_days=1`, caducidad independiente por ciudad y mapeo WMO ajustado (`80/81 → Lluvia`, `65/82 → Intensa`).
+- **UI Standby v3:** Eliminado el reloj analógico y los puntos inferiores. Carrusel automático de 6 pasos (`Hora → Clima → Calendario → Hora → Clima → Diario`) con navegación manual `PREV`/`NEXT` entre las 4 vistas (flechas `< >` a altura variable, pausa de cortesía 28 s), nuevo set de iconos 1-bit de contorno (`WeatherIcons.h`: `20×16` y `12×12`), calendario mensual real `L–D`, *pixel-shift* orbital, contraste adaptativo solar y ojeada nocturna de 12 s (`01:00–06:00`).
+- **UI Reproducción v3 (Hi-Fi Dial):** Cabecera limpia sin badges `P1..P5`, auto-ajuste UTF-8 completo (`_tf`) en 1–2 líneas balanceadas sin recortar emisoras largas, dial dinámico según `stationsCount()`, estado `Conectando...`, ticker ICY filtrado (`StreamTitle` vía puente *thread-safe* Core 0 → Core 1) con *marquee* sustituyendo al dial, acceso al EQ manteniendo `OK` 1,5 s (sin conflicto con el volumen continuo en `UP`/`DOWN`) y despertar directo con `Preset 1..5` desde Standby.
+- **Contenido diario (`DailyContent`):** Nuevo módulo con caché `LittleFS` (`/daily.json` + `/daily.etag`) y soporte de repositorio privado en GitHub mediante token `Read-only` en `include/secrets.h`.
 
 ---
 
