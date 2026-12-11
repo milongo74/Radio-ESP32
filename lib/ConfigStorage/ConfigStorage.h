@@ -29,6 +29,10 @@ public:
     void setWifiCredentials(const String& ssid, const String& pass);
     void clearWifiCredentials();
 
+    // Emisora privada persistida en NVS (sembrada desde secrets.h para sobrevivir a Pull OTA)
+    const char* privateStationName() const { return m_privStName.c_str(); }
+    const char* privateStationUrl()  const { return m_privStUrl.c_str(); }
+
     // Estado de verificación post-OTA para rollback seguro
     bool isOtaPending() const;
     void setOtaPending(bool pending);
@@ -48,6 +52,8 @@ private:
     static const char KEY_WIFI_PASS[];
     static const char KEY_OTA_PENDING[];
     static const char KEY_OTA_FAILS[];
+    static const char KEY_PRIV_ST_NAME[];
+    static const char KEY_PRIV_ST_URL[];
 
     Preferences m_prefs;
     uint8_t m_station = DEFAULT_STATION;
@@ -57,6 +63,8 @@ private:
 
     String m_wifiSsid;
     String m_wifiPass;
+    String m_privStName;
+    String m_privStUrl;
 
     bool m_dirty = false;
     uint32_t m_dirtySince = 0;

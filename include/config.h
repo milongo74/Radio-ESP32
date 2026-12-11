@@ -83,6 +83,12 @@
 #ifndef REMOTE_DAILY_TOKEN
 #define REMOTE_DAILY_TOKEN         ""
 #endif
+#ifndef PRIVATE_STATION_NAME
+#define PRIVATE_STATION_NAME       ""
+#endif
+#ifndef PRIVATE_STATION_URL
+#define PRIVATE_STATION_URL        ""
+#endif
 #define REMOTE_CHECK_INITIAL_MS    (15UL * 1000UL)             // 15 s tras conectar WiFi
 #define REMOTE_CHECK_INTERVAL_MS   (6UL * 60UL * 60UL * 1000UL) // Cada 6 horas en Standby
 

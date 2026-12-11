@@ -52,6 +52,19 @@ uint8_t s_stationCount = 0;
 bool s_fsReady = false;
 bool s_loadedFromFs = false;
 
+Station s_privStation = {{0}, {0}, 0};
+bool s_hasPrivate = false;
+
+void appendPrivateStation(Station* list, uint8_t& count) {
+    if (!s_hasPrivate || count >= STATION_COUNT_MAX) return;
+    for (uint8_t i = 0; i < count; ++i) {
+        if (strcmp(list[i].url, s_privStation.url) == 0) {
+            return; // ya incluida
+        }
+    }
+    list[count++] = s_privStation;
+}
+
 void loadDefaultStations() {
     s_stationCount = 0;
     for (uint8_t i = 0; i < DEFAULT_STATION_COUNT && i < STATION_COUNT_MAX; ++i) {
@@ -62,6 +75,7 @@ void loadDefaultStations() {
         s_stations[i].trimDb = DEFAULT_STATIONS[i].trimDb;
         s_stationCount++;
     }
+    appendPrivateStation(s_stations, s_stationCount);
     s_loadedFromFs = false;
 }
 
@@ -113,6 +127,8 @@ bool parseAndApplyJson(const String& payload, bool* changedOut) {
         return false;
     }
 
+    appendPrivateStation(temp.get(), count);
+
     bool changed = (count != s_stationCount);
     if (!changed) {
         for (uint8_t i = 0; i < count; ++i) {
@@ -133,6 +149,21 @@ bool parseAndApplyJson(const String& payload, bool* changedOut) {
 }
 
 } // namespace
+
+void stationsSetPrivate(const char* name, const char* url, int8_t trimDb) {
+    s_hasPrivate = false;
+    if (!name || !url || strlen(name) == 0 || strlen(url) < 8) return;
+    if (strncmp(url, "http://", 7) != 0 && strncmp(url, "https://", 8) != 0) return;
+
+    strncpy(s_privStation.name, name, sizeof(s_privStation.name) - 1);
+    s_privStation.name[sizeof(s_privStation.name) - 1] = '\0';
+    strncpy(s_privStation.url, url, sizeof(s_privStation.url) - 1);
+    s_privStation.url[sizeof(s_privStation.url) - 1] = '\0';
+    if (trimDb < DSP_STATION_TRIM_MIN_DB) trimDb = DSP_STATION_TRIM_MIN_DB;
+    if (trimDb > DSP_STATION_TRIM_MAX_DB) trimDb = DSP_STATION_TRIM_MAX_DB;
+    s_privStation.trimDb = trimDb;
+    s_hasPrivate = true;
+}
 
 void stationsBegin() {
     loadDefaultStations();

@@ -24,7 +24,8 @@ void RadioApp::setup() {
     // Comprobar si un firmware recién actualizado ha fallado en arranques previos -> rollback
     m_remoteOta.checkBootRollback(m_config);
 
-    // Cargar emisoras y contenido diario desde LittleFS
+    // Cargar emisoras (inyectando emisora privada desde NVS/secrets.h) y contenido diario desde LittleFS
+    stationsSetPrivate(m_config.privateStationName(), m_config.privateStationUrl());
     stationsBegin();
     m_daily.begin();
 

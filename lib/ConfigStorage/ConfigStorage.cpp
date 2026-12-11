@@ -9,8 +9,10 @@ const char ConfigStorage::KEY_EQ_MODE[]     = "eq_mode";
 const char ConfigStorage::KEY_PRESETS[]     = "presets";
 const char ConfigStorage::KEY_WIFI_SSID[]   = "wifi_ssid";
 const char ConfigStorage::KEY_WIFI_PASS[]   = "wifi_pass";
-const char ConfigStorage::KEY_OTA_PENDING[] = "ota_pend";
-const char ConfigStorage::KEY_OTA_FAILS[]   = "ota_fails";
+const char ConfigStorage::KEY_OTA_PENDING[]  = "ota_pend";
+const char ConfigStorage::KEY_OTA_FAILS[]    = "ota_fails";
+const char ConfigStorage::KEY_PRIV_ST_NAME[] = "priv_st_name";
+const char ConfigStorage::KEY_PRIV_ST_URL[]  = "priv_st_url";
 
 void ConfigStorage::begin() {
     m_prefs.begin(NVS_NAMESPACE, false);
@@ -52,6 +54,19 @@ void ConfigStorage::begin() {
         m_prefs.putString(KEY_WIFI_SSID, m_wifiSsid);
         m_prefs.putString(KEY_WIFI_PASS, m_wifiPass);
         Serial.printf("[cfg] Credenciales WiFi iniciales guardadas en NVS (SSID: %s)\n", m_wifiSsid.c_str());
+    }
+
+    // Cargar emisora privada desde NVS y actualizarla si el firmware compilado trae una en secrets.h
+    m_privStName = m_prefs.getString(KEY_PRIV_ST_NAME, "");
+    m_privStUrl  = m_prefs.getString(KEY_PRIV_ST_URL, "");
+    if (strlen(PRIVATE_STATION_NAME) > 0 && strlen(PRIVATE_STATION_URL) >= 8) {
+        if (m_privStName != PRIVATE_STATION_NAME || m_privStUrl != PRIVATE_STATION_URL) {
+            m_privStName = PRIVATE_STATION_NAME;
+            m_privStUrl  = PRIVATE_STATION_URL;
+            m_prefs.putString(KEY_PRIV_ST_NAME, m_privStName);
+            m_prefs.putString(KEY_PRIV_ST_URL, m_privStUrl);
+            Serial.printf("[cfg] Emisora privada guardada en NVS: %s\n", m_privStName.c_str());
+        }
     }
 
     m_dirty = false;

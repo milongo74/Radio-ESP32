@@ -9,3 +9,7 @@
 // Fine-grained PAT con permiso unicamente Contents: Read-only sobre ese repositorio:
 // #define REMOTE_DAILY_URL   "https://raw.githubusercontent.com/milongo74/Radio-ESP32-data/main/daily.json"
 // #define REMOTE_DAILY_TOKEN "github_pat_..."
+
+// Opcional: emisora privada (inyectada al final de la lista y persistida en NVS para sobrevivir a Pull OTA)
+// #define PRIVATE_STATION_NAME "Radio Abuela"
+// #define PRIVATE_STATION_URL  "https://ejemplo.ts.net/mi-stream-privado.aac"
