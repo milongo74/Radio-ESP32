@@ -83,8 +83,8 @@ Librerías externas (`platformio.ini`):
 | 6 (idx 5) | COPE Vigo | `copesedes/vigo.mp3` (Flumotion) | Generalista / Local Vigo |
 | 7 (idx 6) | Radio 5 Galicia | `rne5/lcg/aac/high` (RTVE AAC) | Noticias 24 h / Galicia |
 | 8 (idx 7) | Europa FM Vigo | `EFM_VIGOAAC.aac` (StreamTheWorld) | Pop-Rock / Vigo |
-| 9 (idx 8) | LOS40 Vigo | `LOS40_ASO_VIGO.mp3` (StreamTheWorld) | Éxitos actuales / Vigo |
-| 10 (idx 9) | LOS40 Classic Vigo | `LOS40CL_ASO_VIGO.mp3` (StreamTheWorld) | Clásicos 80s-90s / Vigo |
+| 9 (idx 8) | LOS40 | `LOS40.mp3` (StreamTheWorld) | Éxitos actuales (emisión nacional directa, +6,8 dB dinámica frente a local) |
+| 10 (idx 9) | LOS40 Classic | `LOS40_CLASSIC.mp3` (StreamTheWorld) | Clásicos 80s-90s (emisión nacional directa) |
 | 11 (idx 10) | Cadena Dial | `CADENADIAL.mp3` (StreamTheWorld) | Pop en español |
 | 12 (idx 11) | Kiss FM | `adhandler.../get_link?...:8443/bbkissfm/mp3/icecast.audio` (Cires21, 1 salto) | Adult Contemporary / España |
 | 13 (idx 12) | Melodía FM | `MELODIA_FMAAC.aac` (StreamTheWorld) | Pop melódico 70s-90s |
