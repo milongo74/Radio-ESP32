@@ -1102,7 +1102,11 @@ void DisplayManager::drawEqOverlayView(uint8_t eqMode) {
     m_disp.drawStr(14, 10, "ECUALIZADOR");
     m_disp.drawHLine(0, 13, 128);
 
+#if DSP_SUBTRACTIVE_EQ_ENABLED
+    static const char* const EQ_NAMES[4] = {"0| Plana", "1| Cálida", "2| Nest", "3| Voz"};
+#else
     static const char* const EQ_NAMES[4] = {"0| Plana", "1| Cálida", "2| Nest", "3| Graves+"};
+#endif
 
     m_disp.setFont(u8g2_font_6x12_tf);
     for (uint8_t i = 0; i < 4; ++i) {

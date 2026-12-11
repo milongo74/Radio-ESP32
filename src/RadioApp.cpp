@@ -834,16 +834,31 @@ void RadioApp::applyEqMode(uint8_t mode) {
             m_audio.setTone(0, 0, 0);
             break;
         case 1:
+#if DSP_SUBTRACTIVE_EQ_ENABLED
             Serial.println("[cmd] EQ 1: Calida suave sustractiva (0 / -2 / -4 dB)");
             m_audio.setTone(0, -2, -4);
+#else
+            Serial.println("[cmd] EQ 1: Calida suave (+4 / -2 / 0 dB)");
+            m_audio.setTone(4, -2, 0);
+#endif
             break;
         case 2:
+#if DSP_SUBTRACTIVE_EQ_ENABLED
             Serial.println("[cmd] EQ 2: Home Mini sustractiva (-2 / -4 / -1 dB)");
             m_audio.setTone(-2, -4, -1);
+#else
+            Serial.println("[cmd] EQ 2: Home Mini (+6 / -4 / +1 dB)");
+            m_audio.setTone(6, -4, 1);
+#endif
             break;
         case 3:
+#if DSP_SUBTRACTIVE_EQ_ENABLED
             Serial.println("[cmd] EQ 3: Voz clara sustractiva (-4 / -2 / 0 dB)");
             m_audio.setTone(-4, -2, 0);
+#else
+            Serial.println("[cmd] EQ 3: Graves fuerte (+6 / -6 / +2 dB)");
+            m_audio.setTone(6, -6, 2);
+#endif
             break;
     }
 }

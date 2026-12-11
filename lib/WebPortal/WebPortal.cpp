@@ -58,9 +58,9 @@ static const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
     <label for="eqSel">Ecualización (EQ)</label>
     <select id="eqSel" onchange="setEq(this.value)">
       <option value="0">EQ 0: Plana (0 / 0 / 0 dB — OFF)</option>
-      <option value="1">EQ 1: Cálida suave (+4 / -2 / 0 dB)</option>
-      <option value="2">EQ 2: Home Mini (+6 / -4 / +1 dB)</option>
-      <option value="3">EQ 3: Graves fuerte (+6 / -6 / +2 dB)</option>
+      <option value="1">EQ 1: Cálida suave (0 / -2 / -4 dB)</option>
+      <option value="2">EQ 2: Home Mini (-2 / -4 / -1 dB)</option>
+      <option value="3">EQ 3: Voz clara (-4 / -2 / 0 dB)</option>
     </select>
     <div class="msg" id="stMsg"></div>
   </div>
@@ -401,9 +401,15 @@ void WebPortal::handleSetEq() {
     }
     static const char* kNames[4] = {
         "EQ 0: Plana (OFF)",
+#if DSP_SUBTRACTIVE_EQ_ENABLED
+        "EQ 1: Cálida suave (0 / -2 / -4 dB)",
+        "EQ 2: Home Mini (-2 / -4 / -1 dB)",
+        "EQ 3: Voz clara (-4 / -2 / 0 dB)"
+#else
         "EQ 1: Cálida suave (+4 / -2 / 0 dB)",
         "EQ 2: Home Mini (+6 / -4 / +1 dB)",
         "EQ 3: Graves fuerte (+6 / -6 / +2 dB)"
+#endif
     };
     m_server.send(200, "text/plain; charset=utf-8", String("Aplicada ") + kNames[mode]);
 }
