@@ -19,6 +19,11 @@
     {"name": "Radio Swiss Jazz",       "url": "http://stream.srg-ssr.ch/srgssr/rsj/aac/192"},
     {"name": "Radio Swiss Classic",    "url": "http://stream.srg-ssr.ch/srgssr/rsc_de/aac/192"},
     {"name": "FIP Radio France",       "url": "http://icecast.radiofrance.fr/fip-hifi.aac"},
-    {"name": "SomaFM Groove Salad",    "url": "http://ice1.somafm.com/groovesalad-128-aac"}
+    {"name": "SomaFM Groove Salad",    "url": "http://ice1.somafm.com/groovesalad-128-aac"},
+    {"name": "Radio Swiss Pop",        "url": "http://stream.srg-ssr.ch/srgssr/rsp/aac/192"},
+    {"name": "FIP Pop",                "url": "http://icecast.radiofrance.fr/fippop-hifi.aac"},
+    {"name": "Radio Paradise Mellow",  "url": "http://stream.radioparadise.com/mellow-128", "trimDb": -2},
+    {"name": "M80 Rádio",              "url": "https://stream-icy.bauermedia.pt/m80.aac", "trimDb": -2},
+    {"name": "Smooth FM",              "url": "https://stream-icy.bauermedia.pt/smooth.aac", "trimDb": -2}
   ]
 }

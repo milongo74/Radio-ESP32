@@ -34,7 +34,12 @@ static const DefaultStationDef DEFAULT_STATIONS[] = {
     {"Radio Swiss Jazz",       "http://stream.srg-ssr.ch/srgssr/rsj/aac/192", 0},
     {"Radio Swiss Classic",    "http://stream.srg-ssr.ch/srgssr/rsc_de/aac/192", 0},
     {"FIP Radio France",       "http://icecast.radiofrance.fr/fip-hifi.aac", 0},
-    {"SomaFM Groove Salad",    "http://ice1.somafm.com/groovesalad-128-aac", 0}
+    {"SomaFM Groove Salad",    "http://ice1.somafm.com/groovesalad-128-aac", 0},
+    {"Radio Swiss Pop",        "http://stream.srg-ssr.ch/srgssr/rsp/aac/192", 0},
+    {"FIP Pop",                "http://icecast.radiofrance.fr/fippop-hifi.aac", 0},
+    {"Radio Paradise Mellow",  "http://stream.radioparadise.com/mellow-128", -2},
+    {"M80 Rádio",              "https://stream-icy.bauermedia.pt/m80.aac", -2},
+    {"Smooth FM",              "https://stream-icy.bauermedia.pt/smooth.aac", -2}
 };
 
 static constexpr uint8_t DEFAULT_STATION_COUNT =

@@ -63,7 +63,7 @@ hardware/
   generar_stl_botonera*.py  → Generadores de soportes traseros para la cruceta de 5 botones
   generar_stl_presets*.py   → Generadores de soportes traseros para la barra de 5 presets
   *.stl                     → Modelos 3D listos para impresión
-stations.json               → Catálogo maestro de 20 emisoras sincronizable en remoto
+stations.json               → Catálogo maestro de 25 emisoras sincronizable en remoto
 ```
 
 ---

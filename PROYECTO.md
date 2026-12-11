@@ -63,7 +63,7 @@ Librerías externas (`platformio.ini`):
 | `lib/DailyContent/` | Cliente HTTPS con `Authorization: Bearer` y `ETag` hacia `LittleFS` (`/daily.json`) para refranes, efemérides y eventos personales por fecha (`MM-DD` / `YYYY-MM-DD`) con alternancia 2:1 y 50 % |
 | `lib/WeatherService/` | Consulta HTTP única multicoordenada a Open-Meteo (`forecast_days=1`) cada 15 min (con *backoff* `30 s → 60 s → 5 min` en fallo) para **Vigo** y **Yecla**, validación estricta JSON, `is_day` real, orto/ocaso y caducidad independiente de 2 h por ciudad |
 | `lib/ConfigStorage/` | Persistencia en NVS (`Preferences`, diferida 1 s): emisora, volumen, array de 5 *presets*, credenciales Wi-Fi personalizadas (con *fallback* a `include/secrets.h`) y contadores de validación post-OTA |
-| `lib/Stations/` | Catálogo de hasta `32` emisoras cargado desde `LittleFS` (`/stations.json`) con respaldo de 20 emisoras compilado en flash y sincronización HTTPS desde GitHub (`main/stations.json`) |
+| `lib/Stations/` | Catálogo de hasta `32` emisoras cargado desde `LittleFS` (`/stations.json`) con respaldo de 25 emisoras compilado en flash y sincronización HTTPS desde GitHub (`main/stations.json`) |
 | `lib/RemoteOta/` | Actualización Pull OTA contra GitHub Releases (`version.json` semver + descarga HTTPS de `.bin`) y guardián de **rollback automático** (`esp_ota_set_boot_partition`) tras 3 arranques fallidos o 3 min sin Wi-Fi post-OTA |
 | `lib/WebPortal/` | Servidor web en puerto `80` (`http://radio-esp32.local/`) + portal cautivo DNS en modo AP (`Radio-Config`): estado con frecuencia de audio (`Hz`), **selector de EQ en tiempo real (`EQ 0..3`)**, escaneo y guardado de Wi-Fi, subida manual de firmware `.bin` por navegador, sincronización de emisoras y comprobación OTA |
 | `hardware/` | Scripts Python (`manifold3d` + `trimesh`) y STLs verificados del frontal `165 × 136 × 3 mm` y soportes de cruceta y barra de *presets* (variantes PCB plana 1,6 mm y Dupont) |
@@ -71,7 +71,7 @@ Librerías externas (`platformio.ini`):
 
 ---
 
-### Emisoras configuradas actualmente (`stations.json` — 20 emisoras)
+### Emisoras configuradas actualmente (`stations.json` — 25 emisoras)
 
 | # | Emisora | Stream / Formato | Ámbito |
 |---|---|---|---|
@@ -95,6 +95,11 @@ Librerías externas (`platformio.ini`):
 | 18 (idx 17) | Radio Swiss Classic | `rsc_de/aac/192` (SRG SSR AAC 192k) | Clásica sin publicidad |
 | 19 (idx 18) | FIP Radio France | `fip-hifi.aac` (Radio France AAC HiFi) | Ecléctica / Jazz / Soul sin publi |
 | 20 (idx 19) | SomaFM Groove Salad | `groovesalad-128-aac` (Icecast AAC 128k) | Ambient / Chillout sin publi |
+| 21 (idx 20) | Radio Swiss Pop | `rsp/aac/192` (SRG SSR AAC 192k) | Pop internacional melódico sin publi |
+| 22 (idx 21) | FIP Pop | `fippop-hifi.aac` (Radio France AAC 194k) | Pop clásico y elegante sin publi |
+| 23 (idx 22) | Radio Paradise Mellow | `mellow-128` (AAC 128k, `trimDb: -2`) | Soft-rock / clásicos suaves sin publi |
+| 24 (idx 23) | M80 Rádio | `m80.aac` (Bauer PT AAC 127k, `trimDb: -2`) | Oldies 70s, 80s y 90s |
+| 25 (idx 24) | Smooth FM | `smooth.aac` (Bauer PT AAC 126k, `trimDb: -2`) | Soul suave, baladas y pop melódico |
 
 ---
 
