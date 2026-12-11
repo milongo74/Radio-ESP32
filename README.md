@@ -10,7 +10,7 @@ Diseñada para un uso cotidiano inmediato y fiable: arranca en modo reposo segur
 
 | Periférico | Módulo / Componente | Pines / Detalle de conexión |
 |---|---|---|
-| **MCU** | ESP32-S3-DevKitC-1 N16R8 sobre placa de expansión con bornas | 16 MB Flash + 8 MB PSRAM Octal (240 MHz) |
+| **MCU** | ESP32-S3-DevKitC-1 N16R8 sobre placa de expansión con bornas | 16 MB Flash + 8 MB PSRAM Octal (240 MHz); pull-up **4,7 kΩ** en `GPIO0 → 3V3` para arranque en frío fiable |
 | **Audio I2S** | MAX98357A Clase D (Mono) | `BCLK=4`, `LRC=5`, `DIN=6`, `SD` al aire (sin conectar, confirmado), `GAIN` al aire (**9 dB**) |
 | **Transductor** | Cámara acústica completa Google Nest Mini (2ª Gen, 40 mm, 4 Ω) | Conectada a `OUT+`/`OUT-`; anclada al frontal con 4 bridas |
 | **Pantalla** | OLED SH1106 1.3" 128×64 I2C (4 pines) | `SDA=8`, `SCL=9` (`0x3C`, Software I2C con `U8g2`) |

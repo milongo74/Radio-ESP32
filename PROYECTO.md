@@ -10,7 +10,7 @@ Radio de streaming por Internet de sobremesa, autónoma y de cero mantenimiento,
 
 | Componente | Detalle actual |
 |---|---|
-| **MCU** | ESP32-S3 N16R8 DevKitC-1 montado sobre placa base de expansión con bornas de tornillo y doble hilera de pines |
+| **MCU** | ESP32-S3 N16R8 DevKitC-1 montado sobre placa base de expansión con bornas de tornillo y doble hilera de pines; **resistencia pull-up externa de 4,7 kΩ entre `GPIO0` y `3V3`** (garantiza arranque limpio en frío sin entrar en ROM Download Mode) |
 | **Alimentación** | Fuente **5 V / 2 A** cableada **en estrella**: un par de cables directo desde la fuente al MAX98357A y otro par independiente a la placa ESP32-S3 |
 | **Desacoplo del amplificador** | **Electrolítico de 470 µF + cerámico de 100 nF** soldados directamente sobre `VIN–GND` del MAX98357A |
 | **Amplificador** | MAX98357A — `BCLK`/`LRC`/`DIN` por I2S (actualmente mediante cables Dupont en banco), `SD` al aire (sin conectar, confirmado), **`GAIN` al aire (9 dB)** |
@@ -38,6 +38,7 @@ Radio de streaming por Internet de sobremesa, autónoma y de cero mantenimiento,
 | Cruceta PREV (Emisora −) | `13` | Repetición cadenciada (650 ms); despierta de Standby |
 | Cruceta NEXT (Emisora +) | `14` | Repetición cadenciada (650 ms); despierta de Standby |
 | Preset 1 .. 5 | `7, 15, 16, 17, 18` | Todos en lateral `J1`, libres de PSRAM Octal. Pulsación corta: cargar emisora · **Pulsación larga (> 2 s)**: memorizar con aviso OLED |
+| Arranque (`BOOT`) | `0` (`GPIO0` → `4,7 kΩ` → `3V3`) | Pull-up externo en bornas para asegurar `GPIO0 = 1` antes que `EN` en arranques en frío |
 
 ---
 
@@ -183,6 +184,11 @@ Librerías externas (`platformio.ini`):
   - **Portal Web y Rescate (`WebPortal`):** Accesible siempre en `http://radio-esp32.local/` y como AP cautivo `Radio-Config` si pasan 2 min sin Wi-Fi o se mantiene `OK` durante 8 s.
   - **Pull OTA seguro (`RemoteOta`) + CI:** Flujo GitHub Actions publica `firmware.bin` y `version.json` en cada release; la radio comprueba actualizaciones en Standby (nunca interrumpe una escucha activa) y, tras actualizar, exige 20 s de conexión Wi-Fi estable para confirmar la partición o ejecuta **rollback automático** a la versión previa si falla 3 arranques o pasa 3 min sin red.
   - **Emisoras en `LittleFS`:** Sincronización remota de `stations.json` desde la rama `main` de GitHub sin necesidad de actualizar el firmware.
+
+### P15 — Pantalla negra / entrada en ROM Download Mode tras arranque en frío [RESUELTO]
+- **Síntoma:** Tras dejar la radio desenchufada un tiempo (condensadores descargados), la primera reconexión dejaba la pantalla en negro y el firmware no arrancaba; solo se recuperaba pulsando Reset o desconectando y reconectando rápidamente.
+- **Diagnóstico:** Lectura directa por USB sin reiniciar (`esptool --before no-reset`) confirmó que el ESP32-S3 se quedaba detenido en **ROM Download Mode** (`RTC_CNTL_RESET_STATE_REG = 0x0000f041` → `POWERON_RESET`; `GPIO_STRAP_REG = 0x00000000` → `GPIO0 = 0` al muestrear `EN`, mientras que `GPIO_IN_REG = 0xfc067e01` ya mostraba `GPIO0 = 1` instantes después). Carrera RC en frío entre el pin `EN` y el pull-up interno débil de `GPIO0`.
+- **Solución:** **Resistencia pull-up externa de 4,7 kΩ entre `GPIO0` y `3V3`** en las bornas de la placa de expansión (acelera la carga de `GPIO0` para que alcance `3,3 V` antes que `EN`) + refuerzo en firmware en `DisplayManager::begin()` (retardo inicial de 250 ms, recuperación de bus I2C `recoverI2cBus` y sondeo ACK `probeI2cAck` en `0x3C`). Validado en arranques en frío sin fallos.
 
 ---
 
