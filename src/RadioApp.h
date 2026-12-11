@@ -2,6 +2,7 @@
 
 #include "AudioEngine.h"
 #include "ConfigStorage.h"
+#include "DailyContent.h"
 #include "DisplayManager.h"
 #include "InputController.h"
 #include "RemoteOta.h"
@@ -20,6 +21,7 @@ private:
     InputController  m_input;
     ConfigStorage    m_config;
     WeatherService   m_weather;
+    DailyContent     m_daily;
     RemoteOta        m_remoteOta;
     WebPortal        m_webPortal;
 
@@ -34,6 +36,12 @@ private:
     bool m_initialRemoteDone = false;
 
     char m_lastAudioInfo[128] = {0};
+    portMUX_TYPE m_audioMux = portMUX_INITIALIZER_UNLOCKED;
+    char m_pendingStreamTitle[128] = {0};
+    bool m_streamTitleDirty = false;
+    AudioEngine::State m_pendingAudioState = AudioEngine::State::Stopped;
+    bool m_audioStateDirty = false;
+
     uint32_t m_bootMs = 0;
     uint32_t m_wifiConnectedAtMs = 0;
     uint32_t m_wifiDisconnectedSinceMs = 0;
@@ -49,6 +57,7 @@ private:
     void setupOta();
     void setupWebPortal();
     void runRemoteStationsSync(bool showUi);
+    void runRemoteDailySync();
     void runRemoteOtaCheck(bool force, bool showUi);
     void enterRescueAp(bool manual);
     void exitRescueAp();

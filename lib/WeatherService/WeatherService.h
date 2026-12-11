@@ -22,8 +22,8 @@ public:
     void forceUpdate();
 
     bool hasValidData(uint32_t now) const;
-    float temperature() const;
-    WeatherCondition condition() const;
+    float temperature() const { return m_temp; }
+    WeatherCondition condition() const { return m_condition; }
     bool isDay() const { return m_isDay; }
     int sunriseMinute() const { return m_sunriseMinute; }
     int sunsetMinute() const { return m_sunsetMinute; }
@@ -40,20 +40,23 @@ private:
     float            m_temp = 0.0f;
     WeatherCondition m_condition = WeatherCondition::Unknown;
     bool             m_isDay = true;
-    int              m_sunriseMinute = 8 * 60 + 48;
-    int              m_sunsetMinute = 19 * 60 + 51;
+    int              m_sunriseMinute = 8 * 60 + 30;
+    int              m_sunsetMinute = 19 * 60 + 30;
+    uint32_t         m_lastSuccessVigoMs = 0;
 
     bool             m_hasDataYecla = false;
     float            m_tempYecla = 0.0f;
     WeatherCondition m_conditionYecla = WeatherCondition::Unknown;
     bool             m_isDayYecla = true;
-    int              m_sunriseMinuteYecla = 8 * 60 + 14;
-    int              m_sunsetMinuteYecla = 19 * 60 + 25;
+    int              m_sunriseMinuteYecla = 8 * 60 + 0;
+    int              m_sunsetMinuteYecla = 19 * 60 + 0;
+    uint32_t         m_lastSuccessYeclaMs = 0;
 
-    uint32_t         m_lastSuccessMs = 0;
     uint32_t         m_lastAttemptMs = 0;
+    uint32_t         m_retryIntervalMs = 0;
+    uint8_t          m_consecutiveFailures = 0;
     bool             m_forceUpdate = true;
 
-    void fetch();
+    bool fetch();
     static WeatherCondition mapWmoCode(int code);
 };

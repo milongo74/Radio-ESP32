@@ -24,8 +24,9 @@ void RadioApp::setup() {
     // Comprobar si un firmware recién actualizado ha fallado en arranques previos -> rollback
     m_remoteOta.checkBootRollback(m_config);
 
-    // Cargar emisoras desde LittleFS (/stations.json) con respaldo embebido
+    // Cargar emisoras y contenido diario desde LittleFS
     stationsBegin();
+    m_daily.begin();
 
     m_audio.begin();
     m_eqMode = 0;
@@ -38,6 +39,7 @@ void RadioApp::setup() {
 
     // OLED SH1106: iniciar en modo Standby con contraste atenuado por seguridad ante cortes de luz
     m_display.begin();
+    m_display.setDailyContent(&m_daily);
     m_display.setWifi(false);
     uint8_t initSt = m_config.station();
     if (initSt >= stationsCount()) initSt = 0;
@@ -241,6 +243,15 @@ void RadioApp::runRemoteStationsSync(bool showUi) {
     }
 }
 
+void RadioApp::runRemoteDailySync() {
+    if (!WiFi.isConnected()) return;
+    if (strlen(REMOTE_DAILY_URL) < 8) return;
+    bool changed = false;
+    if (m_daily.syncRemote(REMOTE_DAILY_URL, REMOTE_DAILY_TOKEN, &changed) && changed) {
+        m_display.markDirty();
+    }
+}
+
 void RadioApp::runRemoteOtaCheck(bool force, bool showUi) {
     if (!WiFi.isConnected()) return;
     if (showUi) {
@@ -316,11 +327,50 @@ void RadioApp::loop() {
     uint32_t now = millis();
     bool wifiOk = WiFi.isConnected();
     m_display.setWifi(wifiOk);
-    m_display.setWeather(m_weather.hasValidData(now), m_weather.temperature(), (uint8_t)m_weather.condition());
-    m_display.setWeatherYecla(m_weather.hasValidDataYecla(now), m_weather.temperatureYecla(), (uint8_t)m_weather.conditionYecla());
+    m_display.setWeather(m_weather.hasValidData(now), m_weather.temperature(),
+                         (uint8_t)m_weather.condition(), m_weather.isDay());
+    m_display.setWeatherYecla(m_weather.hasValidDataYecla(now), m_weather.temperatureYecla(),
+                              (uint8_t)m_weather.conditionYecla(), m_weather.isDayYecla());
     if (m_weather.sunriseMinute() > 0 && m_weather.sunsetMinute() > 0) {
         m_display.setSunTimes(m_weather.sunriseMinute(), m_weather.sunsetMinute(),
                               m_weather.sunriseMinuteYecla(), m_weather.sunsetMinuteYecla());
+    }
+
+    // Drenar eventos de audio (Core 0 -> Core 1) de forma thread-safe
+    {
+        bool hasState = false;
+        AudioEngine::State st = AudioEngine::State::Stopped;
+        bool hasTitle = false;
+        char titleCopy[128] = {0};
+
+        portENTER_CRITICAL(&m_audioMux);
+        if (m_audioStateDirty) {
+            hasState = true;
+            st = m_pendingAudioState;
+            m_audioStateDirty = false;
+        }
+        if (m_streamTitleDirty) {
+            hasTitle = true;
+            strncpy(titleCopy, m_pendingStreamTitle, sizeof(titleCopy) - 1);
+            titleCopy[sizeof(titleCopy) - 1] = '\0';
+            m_streamTitleDirty = false;
+        }
+        portEXIT_CRITICAL(&m_audioMux);
+
+        if (hasState) {
+            if (st == AudioEngine::State::Playing) {
+                m_display.setConnecting(false);
+            } else if (st == AudioEngine::State::Connecting) {
+                m_display.setConnecting(true);
+                m_display.setStreamTitle("");
+            } else {
+                m_display.setConnecting(false);
+                m_display.setStreamTitle("");
+            }
+        }
+        if (hasTitle) {
+            m_display.setStreamTitle(titleCopy);
+        }
     }
 
     if (!wifiOk) {
@@ -396,6 +446,7 @@ void RadioApp::loop() {
             m_initialRemoteDone = true;
             m_lastRemoteCheckMs = now;
             runRemoteStationsSync(false);
+            runRemoteDailySync();
             runRemoteOtaCheck(false, false);
         }
     }
@@ -525,18 +576,35 @@ void RadioApp::onInputEvent(InputController::Event ev) {
     }
 
     if (m_standby) {
-        Serial.printf("[app] Despertando de standby via evento: %d\n", (int)ev);
-        m_standby = false;
-        m_display.wake();
-        if (ev == InputController::Event::NextStation) {
-            changeStation(1);
-        } else if (ev == InputController::Event::PrevStation) {
-            changeStation(-1);
-        } else if (ev >= InputController::Event::PresetRecall1 && ev <= InputController::Event::PresetRecall5) {
-            uint8_t id = (uint8_t)ev - (uint8_t)InputController::Event::PresetRecall1;
-            recallPreset(id);
-        } else {
+        if (ev == InputController::Event::EncoderClick) {
+            Serial.println("[app] Despertando de standby via OK");
+            m_standby = false;
+            m_display.wake();
             playStation(m_config.station());
+            return;
+        }
+        if (ev >= InputController::Event::PresetRecall1 &&
+            ev <= InputController::Event::PresetRecall5) {
+            uint8_t id = (uint8_t)ev - (uint8_t)InputController::Event::PresetRecall1;
+            Serial.printf("[app] Despertando de standby via Preset %u\n", (unsigned)(id + 1));
+            m_standby = false;
+            m_display.wake();
+            recallPreset(id);
+            return;
+        }
+        if (m_display.isNightPowerSave()) {
+            if (ev == InputController::Event::VolUp || ev == InputController::Event::VolDown ||
+                ev == InputController::Event::PrevStation || ev == InputController::Event::NextStation) {
+                m_display.triggerNightPeek();
+            }
+            return;
+        }
+        if (ev == InputController::Event::PrevStation) {
+            m_display.standbyNavigate(-1);
+        } else if (ev == InputController::Event::NextStation) {
+            m_display.standbyNavigate(+1);
+        } else if (ev == InputController::Event::VolUp || ev == InputController::Event::VolDown) {
+            m_display.triggerNightPeek();
         }
         return;
     }
@@ -564,6 +632,11 @@ void RadioApp::onInputEvent(InputController::Event ev) {
             m_weather.forceUpdate();
             m_display.showStandby();
             m_audio.stop();
+            break;
+
+        case InputController::Event::EqCycle:
+            applyEqMode((m_eqMode + 1) % 4);
+            m_display.showEqOverlay(m_eqMode);
             break;
 
         case InputController::Event::PrevStation:
@@ -600,18 +673,59 @@ void RadioApp::onInputEvent(InputController::Event ev) {
 }
 
 void RadioApp::onAudioEvent(AudioEngine::State st) {
-    if (st == AudioEngine::State::Playing) {
-        m_display.setBufferPercent(100);
-    }
+    portENTER_CRITICAL(&m_audioMux);
+    m_pendingAudioState = st;
+    m_audioStateDirty = true;
+    portEXIT_CRITICAL(&m_audioMux);
 }
 
 void RadioApp::onAudioInfo(uint8_t ev, const char* msg) {
-    (void)ev;
-    if (msg) {
-        strncpy(m_lastAudioInfo, msg, sizeof(m_lastAudioInfo) - 1);
-        m_lastAudioInfo[sizeof(m_lastAudioInfo) - 1] = '\0';
-        Serial.printf("[audio] %s\n", msg);
+    if (!msg) return;
+    strncpy(m_lastAudioInfo, msg, sizeof(m_lastAudioInfo) - 1);
+    m_lastAudioInfo[sizeof(m_lastAudioInfo) - 1] = '\0';
+    Serial.printf("[audio] (%u) %s\n", (unsigned)ev, msg);
+
+    // Solo ev == 2 corresponde a Audio::evt_streamtitle (título ICY real)
+    if (ev != 2) return;
+
+    // Limpiar espacios extremos
+    const char* start = msg;
+    while (*start == ' ' || *start == '\t') start++;
+    size_t len = strlen(start);
+    while (len > 0 && (start[len - 1] == ' ' || start[len - 1] == '\t' ||
+                       start[len - 1] == '\r' || start[len - 1] == '\n')) {
+        len--;
     }
+
+    char clean[128] = {0};
+    if (len > 0) {
+        if (len >= sizeof(clean)) len = sizeof(clean) - 1;
+        memcpy(clean, start, len);
+        clean[len] = '\0';
+    }
+
+    // Filtrar basura genérica o títulos idénticos al nombre de la emisora
+    bool validIcy = (len >= 3);
+    if (validIcy && (strcmp(clean, "-") == 0 || strcmp(clean, " - ") == 0 ||
+                     strncmp(clean, "http://", 7) == 0 || strncmp(clean, "https://", 8) == 0)) {
+        validIcy = false;
+    }
+    if (validIcy) {
+        const char* stName = stationGet(m_config.station()).name;
+        if (stName && strcasecmp(clean, stName) == 0) {
+            validIcy = false;
+        }
+    }
+
+    portENTER_CRITICAL(&m_audioMux);
+    if (validIcy) {
+        strncpy(m_pendingStreamTitle, clean, sizeof(m_pendingStreamTitle) - 1);
+        m_pendingStreamTitle[sizeof(m_pendingStreamTitle) - 1] = '\0';
+    } else {
+        m_pendingStreamTitle[0] = '\0';
+    }
+    m_streamTitleDirty = true;
+    portEXIT_CRITICAL(&m_audioMux);
 }
 
 void RadioApp::handleSerialCmd(char c) {
@@ -643,10 +757,14 @@ void RadioApp::handleSerialCmd(char c) {
     } else if (c == 'l' || c == 'L') {
         Serial.println("[cmd] Sincronizando stations.json desde GitHub...");
         runRemoteStationsSync(true);
+    } else if (c == 'd' || c == 'D') {
+        Serial.println("[cmd] Sincronizando daily.json desde GitHub...");
+        runRemoteDailySync();
     } else if (c == 'w' || c == 'W') {
         onInputEvent(InputController::Event::RescuePortal);
     } else if (c == 'e' || c == 'E') {
         applyEqMode((m_eqMode + 1) % 4);
+        if (!m_standby) m_display.showEqOverlay(m_eqMode);
     } else if (c == 'r' || c == 'R') {
         Serial.println("[cmd] Reiniciando...");
         delay(100);
@@ -672,6 +790,8 @@ void RadioApp::playStation(uint8_t idx) {
     m_config.setStation(idx);
 
     m_display.renderStation(idx, total, st.name);
+    m_display.setStreamTitle("");
+    m_display.setConnecting(true);
     m_display.setBufferPercent(0);
 
     m_audio.play(st.url);

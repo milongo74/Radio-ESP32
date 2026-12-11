@@ -11,6 +11,7 @@ public:
         VolUp,
         VolDown,
         EncoderClick,
+        EqCycle,
         PrevStation,
         NextStation,
         PresetRecall1,
@@ -37,15 +38,20 @@ private:
     struct Btn {
         uint8_t  pin;
         Event    ev;
+        Event    midPressEv;
+        uint16_t midPressMs;
         Event    longPressEv;
         uint16_t longPressMs;
         bool     canRepeat;
         uint16_t repeatRateMs;
         bool     stable;
+        bool     lastRaw;
+        uint8_t  confirmSamples;
         uint32_t lastChange;
         uint32_t pressTime;
         uint32_t lastRepeatTime;
         bool     repeating;
+        bool     midPressFired;
         bool     longPressFired;
     };
 

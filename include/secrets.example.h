@@ -1,6 +1,11 @@
 #pragma once
 
-// Plantilla de credenciales WiFi.
+// Plantilla de credenciales WiFi y daily.json privado.
 // Copia este archivo con el nombre "secrets.h" y pon tus datos reales:
 #define WIFI_SSID "TU_RED_WIFI"
 #define WIFI_PASS "TU_PASSWORD"
+
+// Opcional: repositorio privado en GitHub para daily.json (refranes, efemerides y eventos)
+// Fine-grained PAT con permiso unicamente Contents: Read-only sobre ese repositorio:
+// #define REMOTE_DAILY_URL   "https://raw.githubusercontent.com/milongo74/Radio-ESP32-data/main/daily.json"
+// #define REMOTE_DAILY_TOKEN "github_pat_..."

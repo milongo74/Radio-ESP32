@@ -43,21 +43,37 @@
 #define VOLUME_OVERLAY_MS 2000
 
 // ---- Pulsación continua / auto-repetición de botones ----
-#define BTN_DEBOUNCE_MS            15    // Antirrebote básico de contacto (ms)
+#define BTN_DEBOUNCE_MS            30    // Antirrebote real de contacto (ms)
 #define BTN_REPEAT_DELAY_MS        180   // Tiempo de pulsación para iniciar repetición continua (ms)
 #define BTN_REPEAT_RATE_VOL_MS     45    // Intervalo de repetición de volumen (~22 pasos/s, 0..21 en <1 s)
 #define BTN_REPEAT_RATE_STATION_MS 500   // Intervalo de repetición de emisora (2 emisoras/s)
 #define BTN_LONG_PRESS_MS          2000  // Tiempo de pulsación larga para memorizar preset (ms)
+#define BTN_EQ_HOLD_MS             1500  // Mantener OK 1.5s en reproducción para cambiar EQ
 #define BTN_RESCUE_HOLD_MS         8000  // Mantener OK 8s para abrir/cerrar portal WiFi de rescate
 
-// ---- OTA local y remoto (GitHub Releases + stations.json) ----
+// ---- OTA local y remoto (GitHub Releases + stations.json + daily.json privado) ----
 #define OTA_HOSTNAME "radio-esp32"
 #define OTA_PORT     3232
 
 #define REMOTE_OTA_MANIFEST_URL    "https://github.com/milongo74/Radio-ESP32/releases/latest/download/version.json"
 #define REMOTE_STATIONS_URL        "https://raw.githubusercontent.com/milongo74/Radio-ESP32/main/stations.json"
+#ifndef REMOTE_DAILY_URL
+#define REMOTE_DAILY_URL           ""
+#endif
+#ifndef REMOTE_DAILY_TOKEN
+#define REMOTE_DAILY_TOKEN         ""
+#endif
 #define REMOTE_CHECK_INITIAL_MS    (15UL * 1000UL)             // 15 s tras conectar WiFi
 #define REMOTE_CHECK_INTERVAL_MS   (6UL * 60UL * 60UL * 1000UL) // Cada 6 horas en Standby
+
+// ---- Carrusel Standby y Anti-burn-in ----
+#define STANDBY_DUR_CLOCK_MS       15000UL
+#define STANDBY_DUR_WEATHER_MS     12000UL
+#define STANDBY_DUR_CALENDAR_MS    10000UL
+#define STANDBY_DUR_DAILY_MS       12000UL
+#define STANDBY_MANUAL_HOLD_MS     28000UL  // Pausa de cortesía tras pulsar PREV/NEXT en Standby
+#define STANDBY_NIGHT_PEEK_MS      12000UL  // Ojeada nocturna 01:00-06:00 sin despertar audio
+#define EQ_OVERLAY_MS              2200UL
 
 // ---- Seguridad Rollback OTA y Portal de Rescate ----
 #define OTA_STABLE_CONFIRM_MS      (20UL * 1000UL)             // 20 s conectado a WiFi para confirmar OTA
