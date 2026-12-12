@@ -13,6 +13,7 @@ const char ConfigStorage::KEY_OTA_PENDING[]  = "ota_pend";
 const char ConfigStorage::KEY_OTA_FAILS[]    = "ota_fails";
 const char ConfigStorage::KEY_PRIV_ST_NAME[] = "priv_st_name";
 const char ConfigStorage::KEY_PRIV_ST_URL[]  = "priv_st_url";
+const char ConfigStorage::KEY_PRIV_ST_TRIM[] = "priv_st_trim";
 
 void ConfigStorage::begin() {
     m_prefs.begin(NVS_NAMESPACE, false);
@@ -57,15 +58,20 @@ void ConfigStorage::begin() {
     }
 
     // Cargar emisora privada desde NVS y actualizarla si el firmware compilado trae una en secrets.h
-    m_privStName = m_prefs.getString(KEY_PRIV_ST_NAME, "");
-    m_privStUrl  = m_prefs.getString(KEY_PRIV_ST_URL, "");
+    m_privStName   = m_prefs.getString(KEY_PRIV_ST_NAME, "");
+    m_privStUrl    = m_prefs.getString(KEY_PRIV_ST_URL, "");
+    m_privStTrimDb = m_prefs.getChar(KEY_PRIV_ST_TRIM, 0);
     if (strlen(PRIVATE_STATION_NAME) > 0 && strlen(PRIVATE_STATION_URL) >= 8) {
-        if (m_privStName != PRIVATE_STATION_NAME || m_privStUrl != PRIVATE_STATION_URL) {
-            m_privStName = PRIVATE_STATION_NAME;
-            m_privStUrl  = PRIVATE_STATION_URL;
+        int8_t compiledTrim = (int8_t)PRIVATE_STATION_TRIM_DB;
+        if (m_privStName != PRIVATE_STATION_NAME || m_privStUrl != PRIVATE_STATION_URL || m_privStTrimDb != compiledTrim) {
+            m_privStName   = PRIVATE_STATION_NAME;
+            m_privStUrl    = PRIVATE_STATION_URL;
+            m_privStTrimDb = compiledTrim;
             m_prefs.putString(KEY_PRIV_ST_NAME, m_privStName);
             m_prefs.putString(KEY_PRIV_ST_URL, m_privStUrl);
-            Serial.printf("[cfg] Emisora privada guardada en NVS: %s\n", m_privStName.c_str());
+            m_prefs.putChar(KEY_PRIV_ST_TRIM, m_privStTrimDb);
+            Serial.printf("[cfg] Emisora privada guardada en NVS: %s (trim=%+d dB)\n",
+                          m_privStName.c_str(), (int)m_privStTrimDb);
         }
     }
 

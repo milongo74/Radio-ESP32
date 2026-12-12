@@ -32,6 +32,7 @@ public:
     // Emisora privada persistida en NVS (sembrada desde secrets.h para sobrevivir a Pull OTA)
     const char* privateStationName() const { return m_privStName.c_str(); }
     const char* privateStationUrl()  const { return m_privStUrl.c_str(); }
+    int8_t      privateStationTrimDb() const { return m_privStTrimDb; }
 
     // Estado de verificación post-OTA para rollback seguro
     bool isOtaPending() const;
@@ -54,6 +55,7 @@ private:
     static const char KEY_OTA_FAILS[];
     static const char KEY_PRIV_ST_NAME[];
     static const char KEY_PRIV_ST_URL[];
+    static const char KEY_PRIV_ST_TRIM[];
 
     Preferences m_prefs;
     uint8_t m_station = DEFAULT_STATION;
@@ -65,6 +67,7 @@ private:
     String m_wifiPass;
     String m_privStName;
     String m_privStUrl;
+    int8_t m_privStTrimDb = 0;
 
     bool m_dirty = false;
     uint32_t m_dirtySince = 0;

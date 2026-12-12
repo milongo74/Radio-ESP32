@@ -25,7 +25,7 @@ void RadioApp::setup() {
     m_remoteOta.checkBootRollback(m_config);
 
     // Cargar emisoras (inyectando emisora privada desde NVS/secrets.h) y contenido diario desde LittleFS
-    stationsSetPrivate(m_config.privateStationName(), m_config.privateStationUrl());
+    stationsSetPrivate(m_config.privateStationName(), m_config.privateStationUrl(), m_config.privateStationTrimDb());
     stationsBegin();
     m_daily.begin();
 

@@ -11,5 +11,6 @@
 // #define REMOTE_DAILY_TOKEN "github_pat_..."
 
 // Opcional: emisora privada (inyectada al final de la lista y persistida en NVS para sobrevivir a Pull OTA)
-// #define PRIVATE_STATION_NAME "Radio Abuela"
-// #define PRIVATE_STATION_URL  "https://ejemplo.ts.net/mi-stream-privado.aac"
+// #define PRIVATE_STATION_NAME    "Radio Abuela"
+// #define PRIVATE_STATION_URL     "https://ejemplo.ts.net/mi-stream-privado.mp3"
+// #define PRIVATE_STATION_TRIM_DB (-4)  // opcional, atenuacion -9..0 dB
