@@ -33,7 +33,7 @@ Diseñada para un uso cotidiano inmediato y fiable: arranca en modo reposo segur
 * **Wi-Fi con *Roaming* Inteligente y Portal de Rescate**: Escaneo multicanal para fijar el nodo (BSSID) con mejor RSSI, migración automática si la señal cae de `-63 dBm` y punto de acceso cautivo (`Radio-Config`) si no hay red tras 2 minutos o al mantener `OK` durante 8 segundos.
 * **Gestión Remota Cero Mantenimiento**:
   * **Pull OTA desde GitHub Releases**: Comprobación periódica en Standby de `version.json` con descarga HTTPS, barra de progreso en OLED y **rollback automático** si el nuevo firmware falla al arrancar o no conecta a Wi-Fi.
-  * **Lista de Emisoras Dinámica (`stations.json`) y Contenido Diario (`daily.json`)**: Sincronización remota desde GitHub hacia `LittleFS` sin recompilar el firmware (`stations.json` público con respaldo embebido; `daily.json` opcional en repositorio privado con token `Read-only` y validación por `ETag`).
+  * **Lista de Emisoras Dinámica (`stations.json`), Emisora Privada en NVS y Contenido Diario (`daily.json`)**: Sincronización remota desde GitHub hacia `LittleFS` sin recompilar el firmware (`stations.json` público de 25 emisoras con respaldo embebido; soporte opcional de **emisora privada** definida en `include/secrets.h` —nombre, URL y `trimDb`— persistida en NVS para sobrevivir a futuros Pull OTA sin exponerse en GitHub; `daily.json` opcional en repositorio privado con token `Read-only` y validación por `ETag`).
   * **Panel Web Local (`http://radio-esp32.local/`)**: Estado en tiempo real, configuración Wi-Fi, subida manual de `.bin` por navegador y disparo de sincronización remota.
 
 ---
@@ -43,19 +43,19 @@ Diseñada para un uso cotidiano inmediato y fiable: arranca en modo reposo segur
 ```text
 include/
   config.h                  → Pines, temporizaciones, URLs remotas y parámetros globales
-  secrets.example.h         → Plantilla pública para credenciales Wi-Fi y daily.json privado
-  secrets.h                 → (Privado, ignorado por git) Credenciales Wi-Fi y PAT de daily.json
+  secrets.example.h         → Plantilla pública para credenciales Wi-Fi, daily.json y emisora privada
+  secrets.h                 → (Privado, ignorado por git) Credenciales Wi-Fi, PAT de daily.json y emisora privada
 src/
   main.cpp                  → Punto de entrada y diagnóstico de motivo de reset
   RadioApp.{h,cpp}          → Orquestador principal (Wi-Fi, roaming, UI, audio, OTA, comandos serie)
 lib/
   AudioEngine/              → Tarea FreeRTOS de red/cola en Core 0 (volumen atómico), anti-pop, EQ sustractiva y DSP I2S (HPF 90 Hz, trimDb, soft clipper) en Core 1
-  ConfigStorage/            → Persistencia en NVS (emisora, volumen, 5 presets, Wi-Fi, flags OTA)
+  ConfigStorage/            → Persistencia en NVS (emisora, volumen, EQ, 5 presets, Wi-Fi, emisora privada, flags OTA)
   DailyContent/             → Cliente HTTPS con ETag/Bearer y caché LittleFS para daily.json (eventos/refranes)
   DisplayManager/           → Interfaz OLED SH1106 v3 (Standby 4 vistas, Reproducción Hi-Fi Dial/ICY, WeatherIcons.h)
   InputController/          → Lectura de 10 botones con debounce, repetición continua y doble pulsación larga (OK)
   RemoteOta/                → Cliente HTTPS Pull OTA contra GitHub Releases y control de rollback
-  Stations/                 → Gestor de emisoras en LittleFS (/stations.json) y sincronización remota
+  Stations/                 → Gestor de emisoras en LittleFS (/stations.json), sincronización remota e inyección de emisora privada
   WeatherService/           → Cliente Open-Meteo (Vigo y Yecla, is_day, backoff en fallo, caducidad independiente)
   WebPortal/                → Servidor HTTP (puerto 80) y portal cautivo DNS de rescate
 hardware/
