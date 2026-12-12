@@ -30,11 +30,18 @@ public:
     bool isRunning()        { return m_runningCache; }
     State state()           { return m_state; }
     uint32_t sampleRate()   { return m_rateCache; }
+    uint32_t bitRate()      { return m_bitRateCache; }
+    uint8_t  channels()     { return m_channelsCache; }
+    uint8_t  bitsPerSample(){ return m_bpsCache; }
+    const char* codecName() { return m_codecCache; }
     uint32_t bufferFilled() { return m_bufFilledCache; }
     uint32_t bufferFree()   { return m_bufFreeCache; }
-    uint32_t dbgSamples()   { return 0; }
-    int16_t  dbgPcmPeak()   { return 0; }
-    int16_t  dbgOutPeak()   { return 0; }
+    uint32_t bufferMin();
+    uint32_t dbgSamples();
+    int16_t  dbgPcmPeak();
+    int16_t  dbgOutPeak();
+    uint32_t dbgClipCount();
+    uint8_t  dbgCopyLog(char out[][96], uint8_t maxItems);
 
     void setStateHandler(StateHandler h) { m_stateHandler = h; }
     void setInfoHandler(InfoHandler h)   { m_infoHandler = h; }
@@ -60,8 +67,13 @@ private:
     std::atomic<int8_t>  m_stationTrimDb{0};
     volatile bool        m_runningCache   = false;
     volatile uint32_t    m_rateCache      = 0;
+    volatile uint32_t    m_bitRateCache   = 0;
+    volatile uint8_t     m_channelsCache  = 0;
+    volatile uint8_t     m_bpsCache       = 0;
+    const char* volatile m_codecCache     = "";
     volatile uint32_t    m_bufFilledCache = 0;
     volatile uint32_t    m_bufFreeCache   = 0;
+    std::atomic<uint32_t> m_bufMinCache{0xFFFFFFFFUL};
 
     // Control de rampa anti-chasquido (Anti-pop)
     uint8_t  m_currentVol      = DEFAULT_VOLUME;

@@ -9,12 +9,31 @@
 
 class WebPortal {
 public:
+    struct AudioDiag {
+        uint32_t bufFilled = 0;
+        uint32_t bufFree = 0;
+        uint32_t bufMin = 0;
+        uint32_t bitRate = 0;
+        uint8_t  channels = 0;
+        uint8_t  bps = 0;
+        const char* codec = "";
+        uint32_t dspSamples = 0;
+        int16_t  pcmPeak = 0;
+        int16_t  outPeak = 0;
+        uint32_t clipCount = 0;
+        uint8_t  volume = 0;
+        int8_t   trimDb = 0;
+        char     log[10][96] = {{0}};
+        uint8_t  logCount = 0;
+    };
+
     struct Callbacks {
         std::function<void()> onRequestOtaCheck;
         std::function<void()> onRequestStationsSync;
         std::function<void(uint8_t mode)> onSetEqMode;
         std::function<uint8_t()> getEqMode;
         std::function<uint32_t()> getSampleRate;
+        std::function<void(AudioDiag&)> getAudioDiag;
         std::function<void()> onWebOtaStart;
         std::function<void(unsigned int done, unsigned int total)> onWebOtaProgress;
         std::function<void()> onWebOtaSuccess;

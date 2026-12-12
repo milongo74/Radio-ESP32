@@ -38,6 +38,26 @@ namespace {
 std::atomic<int32_t>  s_trimQ15{32768};       // 1.0 en Q15
 std::atomic<bool>     s_dspReset{true};
 std::atomic<uint32_t> s_streamRateHz{0};      // frecuencia real del stream, 0 = aun desconocida
+std::atomic<uint32_t> s_dbgSamples{0};
+std::atomic<int32_t>  s_dbgPcmPeak{0};
+std::atomic<int32_t>  s_dbgOutPeak{0};
+std::atomic<uint32_t> s_dbgClipCount{0};
+
+constexpr uint8_t kLogCap = 10;
+portMUX_TYPE s_logMux = portMUX_INITIALIZER_UNLOCKED;
+char         s_logRing[kLogCap][96] = {{0}};
+uint8_t      s_logHead = 0;
+uint8_t      s_logCount = 0;
+
+void pushAudioLog(const char* text) {
+    if (!text || !text[0]) return;
+    portENTER_CRITICAL(&s_logMux);
+    strncpy(s_logRing[s_logHead], text, sizeof(s_logRing[0]) - 1);
+    s_logRing[s_logHead][sizeof(s_logRing[0]) - 1] = '\0';
+    s_logHead = (s_logHead + 1) % kLogCap;
+    if (s_logCount < kLogCap) s_logCount++;
+    portEXIT_CRITICAL(&s_logMux);
+}
 float s_hpPrevIn[2] = {0.0f, 0.0f};
 float s_hpPrevOut[2] = {0.0f, 0.0f};
 float s_hpAlpha = 1.0f;
@@ -61,8 +81,13 @@ inline int16_t dspSample(int16_t in, int ch) {
 #endif
 #if DSP_PEAK_CEILING_ENABLED
     const float thr = (float)DSP_PEAK_CEILING_Q15;
-    if (x > thr)       x = thr + (x - thr) * 0.25f;   // rodilla suave, no recorte duro
-    else if (x < -thr) x = -thr + (x + thr) * 0.25f;
+    if (x > thr) {
+        x = thr + (x - thr) * 0.25f;   // rodilla suave, no recorte duro
+        s_dbgClipCount.fetch_add(1, std::memory_order_relaxed);
+    } else if (x < -thr) {
+        x = -thr + (x + thr) * 0.25f;
+        s_dbgClipCount.fetch_add(1, std::memory_order_relaxed);
+    }
 #endif
     if (x > 32767.0f) x = 32767.0f;
     if (x < -32768.0f) x = -32768.0f;
@@ -85,10 +110,31 @@ void audio_process_i2s(int16_t* outBuff, int32_t validSamples, bool* continueI2S
     }
 #endif
     if (s_dspReset.exchange(false, std::memory_order_relaxed)) dspResetState();
+    int32_t localInPeak = 0;
+    int32_t localOutPeak = 0;
     for (int32_t i = 0; i < validSamples; ++i) {
-        outBuff[2 * i]     = dspSample(outBuff[2 * i], 0);
-        outBuff[2 * i + 1] = dspSample(outBuff[2 * i + 1], 1);
+        int16_t inL = outBuff[2 * i];
+        int16_t inR = outBuff[2 * i + 1];
+        int32_t aInL = inL < 0 ? -(int32_t)inL : (int32_t)inL;
+        int32_t aInR = inR < 0 ? -(int32_t)inR : (int32_t)inR;
+        if (aInL > localInPeak) localInPeak = aInL;
+        if (aInR > localInPeak) localInPeak = aInR;
+
+        int16_t oL = dspSample(inL, 0);
+        int16_t oR = dspSample(inR, 1);
+        outBuff[2 * i]     = oL;
+        outBuff[2 * i + 1] = oR;
+
+        int32_t aOutL = oL < 0 ? -(int32_t)oL : (int32_t)oL;
+        int32_t aOutR = oR < 0 ? -(int32_t)oR : (int32_t)oR;
+        if (aOutL > localOutPeak) localOutPeak = aOutL;
+        if (aOutR > localOutPeak) localOutPeak = aOutR;
     }
+    s_dbgSamples.fetch_add((uint32_t)validSamples, std::memory_order_relaxed);
+    int32_t curIn = s_dbgPcmPeak.load(std::memory_order_relaxed);
+    if (localInPeak > curIn) s_dbgPcmPeak.store(localInPeak, std::memory_order_relaxed);
+    int32_t curOut = s_dbgOutPeak.load(std::memory_order_relaxed);
+    if (localOutPeak > curOut) s_dbgOutPeak.store(localOutPeak, std::memory_order_relaxed);
 }
 
 AudioEngine::AudioEngine() { s_instance = this; }
@@ -292,9 +338,16 @@ void AudioEngine::taskLoop() {
 
                 m_runningCache   = m_audio->isRunning();
                 m_rateCache      = m_audio->getSampleRate();
+                m_bitRateCache   = m_audio->getBitRate();
+                m_channelsCache  = m_audio->getChannels();
+                m_bpsCache       = m_audio->getBitsPerSample();
+                m_codecCache     = m_audio->getCodecname();
                 s_streamRateHz.store(m_rateCache, std::memory_order_relaxed);
-                m_bufFilledCache = m_audio->inBufferFilled();
+                uint32_t filled  = m_audio->inBufferFilled();
+                m_bufFilledCache = filled;
                 m_bufFreeCache   = m_audio->inBufferFree();
+                uint32_t prevMin = m_bufMinCache.load(std::memory_order_relaxed);
+                if (filled < prevMin) m_bufMinCache.store(filled, std::memory_order_relaxed);
 
                 if (!m_runningCache) {
                     Serial.println("[audio] Stream interrumpido involuntariamente (caida de conexion/servidor)");
@@ -384,7 +437,38 @@ void AudioEngine::setTone(int8_t low, int8_t mid, int8_t high) {
 }
 
 void AudioEngine::handleInfoText(const char* text) {
+    pushAudioLog(text);
     if (m_infoHandler) m_infoHandler(0, text);
+}
+
+uint32_t AudioEngine::bufferMin() {
+    uint32_t v = m_bufMinCache.exchange(m_bufFilledCache, std::memory_order_relaxed);
+    return (v == 0xFFFFFFFFUL) ? m_bufFilledCache : v;
+}
+uint32_t AudioEngine::dbgSamples() {
+    return s_dbgSamples.load(std::memory_order_relaxed);
+}
+int16_t AudioEngine::dbgPcmPeak() {
+    int32_t v = s_dbgPcmPeak.exchange(0, std::memory_order_relaxed);
+    return (v > 32767) ? 32767 : (int16_t)v;
+}
+int16_t AudioEngine::dbgOutPeak() {
+    int32_t v = s_dbgOutPeak.exchange(0, std::memory_order_relaxed);
+    return (v > 32767) ? 32767 : (int16_t)v;
+}
+uint32_t AudioEngine::dbgClipCount() {
+    return s_dbgClipCount.exchange(0, std::memory_order_relaxed);
+}
+uint8_t AudioEngine::dbgCopyLog(char out[][96], uint8_t maxItems) {
+    portENTER_CRITICAL(&s_logMux);
+    uint8_t n = (s_logCount < maxItems) ? s_logCount : maxItems;
+    uint8_t start = (s_logHead + kLogCap - n) % kLogCap;
+    for (uint8_t i = 0; i < n; ++i) {
+        strncpy(out[i], s_logRing[(start + i) % kLogCap], 95);
+        out[i][95] = '\0';
+    }
+    portEXIT_CRITICAL(&s_logMux);
+    return n;
 }
 void AudioEngine::handleStationName(const char* name) {
     if (m_infoHandler) m_infoHandler(1, name);

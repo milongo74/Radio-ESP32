@@ -299,6 +299,27 @@ void WebPortal::handleStatus() {
     doc["eqMode"]         = m_cbs.getEqMode ? (int)m_cbs.getEqMode() : 2;
     doc["sampleRate"]     = m_cbs.getSampleRate ? (uint32_t)m_cbs.getSampleRate() : 0;
     doc["freeHeap"]       = (uint32_t)ESP.getFreeHeap();
+    if (m_cbs.getAudioDiag) {
+        AudioDiag diag;
+        m_cbs.getAudioDiag(diag);
+        doc["bufFilled"]  = diag.bufFilled;
+        doc["bufFree"]    = diag.bufFree;
+        doc["bufMin"]     = diag.bufMin;
+        doc["bitRate"]    = diag.bitRate;
+        doc["channels"]   = diag.channels;
+        doc["bps"]        = diag.bps;
+        doc["codec"]      = diag.codec ? diag.codec : "";
+        doc["dspSamples"] = diag.dspSamples;
+        doc["pcmPeak"]    = diag.pcmPeak;
+        doc["outPeak"]    = diag.outPeak;
+        doc["clipCount"]  = diag.clipCount;
+        doc["volume"]     = diag.volume;
+        doc["trimDb"]     = diag.trimDb;
+        JsonArray logs = doc["audioLog"].to<JsonArray>();
+        for (uint8_t i = 0; i < diag.logCount; ++i) {
+            logs.add(diag.log[i]);
+        }
+    }
 
     String out;
     serializeJson(doc, out);

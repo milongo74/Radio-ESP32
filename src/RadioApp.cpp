@@ -172,6 +172,22 @@ void RadioApp::setupWebPortal() {
     cbs.getSampleRate = [this]() -> uint32_t {
         return m_audio.sampleRate();
     };
+    cbs.getAudioDiag = [this](WebPortal::AudioDiag& d) {
+        d.bufFilled  = m_audio.bufferFilled();
+        d.bufFree    = m_audio.bufferFree();
+        d.bufMin     = m_audio.bufferMin();
+        d.bitRate    = m_audio.bitRate();
+        d.channels   = m_audio.channels();
+        d.bps        = m_audio.bitsPerSample();
+        d.codec      = m_audio.codecName();
+        d.dspSamples = m_audio.dbgSamples();
+        d.pcmPeak    = m_audio.dbgPcmPeak();
+        d.outPeak    = m_audio.dbgOutPeak();
+        d.clipCount  = m_audio.dbgClipCount();
+        d.volume     = m_audio.volume();
+        d.trimDb     = stationGet(m_config.station()).trimDb;
+        d.logCount   = m_audio.dbgCopyLog(d.log, 10);
+    };
     cbs.onWebOtaStart = [this]() {
         m_otaInProgress = true;
         m_audio.stop();

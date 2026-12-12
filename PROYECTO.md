@@ -159,8 +159,9 @@ Para mantener la privacidad de eventos/cumpleaños sin comprometer el Pull OTA d
 
 **Abierto / Pendiente:**
 1. **Techo de potencia y calidad del MAX98357A a 5 V (P2)**: Descartados en banco fuente de alimentación, ganancia `GAIN`, EQ, formato I2S y librería de audio (migrada a `pioarduino` + `ESP32-audioI2S v3.4.4`), el MAX98357A a 5 V (~2,5 W limpios en 4 Ω, sin filtro LC) se queda corto de volumen máximo para escuchar la radio por toda la casa. En valoración sustituirlo por **PCM5102A (DAC I2S) + TPA3118 PBTL mono** (o **TAS5805M**) alimentado a **12–14 V** + *buck* a 5 V.
-2. **Fijación de conexiones I2S y *brownout***: Pasar los 3 cables I2S (`GPIO 4/5/6`) a las bornas de tornillo de la placa de expansión para eliminar el chisporroteo detectado al mover los Dupont. Valorar reactivar el detector de *brownout* una vez estabilizado el cableado definitivo.
-3. **Ensamblaje final en la caja de madera**: Fijar el Nest Mini con las 4 bridas al frontal 3D, alojar OLED y barra de *presets* y atornillar el frontal de `165 × 136 mm` al mueble de madera.
+2. **Valorar suprimir `trimDb`:** Con la corrección del bug I2S en MP3 (P19), revisar si conviene desactivar o eliminar la atenuación `trimDb` por emisora (`stations.json` y `PRIVATE_STATION_TRIM_DB`) para recuperar margen de volumen limpio ahora que las emisoras MP3 ya no distorsionan.
+3. **Fijación de conexiones I2S y *brownout***: Pasar los 3 cables I2S (`GPIO 4/5/6`) a las bornas de tornillo de la placa de expansión para eliminar el chisporroteo detectado al mover los Dupont. Valorar reactivar el detector de *brownout* una vez estabilizado el cableado definitivo.
+4. **Ensamblaje final en la caja de madera**: Fijar el Nest Mini con las 4 bridas al frontal 3D, alojar OLED y barra de *presets* y atornillar el frontal de `165 × 136 mm` al mueble de madera.
 
 ---
 
@@ -249,12 +250,23 @@ Para mantener la privacidad de eventos/cumpleaños sin comprometer el Pull OTA d
 - **Pulido UI OLED:** Rediseñados los iconos de luna creciente en `WeatherIcons.h` sin estrellas para mejorar su legibilidad en 1-bit.
 - **Estado mecánico:** Frontal impreso en 3D, altavoz Nest Mini, botoneras y electrónica ya montados en la caja de madera con alimentación en estrella; pendientes únicamente el cierre trasero, pirografía lateral y barniz ligero (y revisar caída de `0,4 V` en el ramal del MAX98357A).
 
+### P19 — Bug de offset I2S en escrituras parciales MP3 de `ESP32-audioI2S v3.4.4` [RESUELTO — 12/12/2026]
+- **Síntoma:** En comparación directa frente a un Nest Mini original con el mismo stream privado (MP3 256 kbps / 48 kHz sobre HTTPS), la radio ESP32 sonaba a lata, con ruido y distorsión incluso a volumen moderado (`15/21`), mientras que tonos puros I2S y emisoras AAC (SomaFM 128k, Swiss Jazz 192k / 48 kHz) sonaban limpias.
+- **Diagnóstico:**
+  1. Telemetría en vivo añadida a `/api/status` (`bufFilled`, `bufMin`, `codec`, `bitRate`, `pcmPeak`, `outPeak`, `clipCount`, `audioLog`) descartó hambre de búfer HTTPS (`bufMin ≈ 64 KB`), errores de sincronía MP3 y recorte digital (`clipCount = 0`).
+  2. Una captura temporal de 2 s de PCM en PSRAM justo en `audio_process_i2s` demostró que el audio decodificado y procesado por el DSP salía **100 % limpio** (`big_jumps = 0`), aislando el fallo al bloque `i2swrite` entre `audio_process_i2s` y `i2s_channel_write()`.
+- **Causa raíz (`ESP32-audioI2S v3.4.4`):** En `Audio.h:356`, `m_outBuff` es `ps_ptr<int32_t>` (4 bytes por elemento), pero en `Audio.cpp:3499-3504` (rama sin `SR_48K`) se llamaba a `i2s_channel_write(..., m_outBuff.get() + m_plCh.count, ..., 20)` actualizando `m_plCh.count += m_plCh.i2s_bytesConsumed / 2`. Al dividir por 2 sobre un `int32_t*`, cada escritura parcial avanzaba el puntero el **doble de bytes**, leyendo memoria fuera de la trama válida. Como una trama MP3 de 1152 muestras dura `24,0 ms` (48 kHz) o `26,1 ms` (44,1 kHz) —superando el timeout de `20 ms`—, ocurría en prácticamente todas las tramas MP3 (incluido el petardeo previo de `groovesalad-256-mp3`), mientras que AAC (1024 muestras) casi siempre cabía en una única escritura.
+- **Solución:** Creado el script de parcheo previo [`scripts/patch_audio_i2s.py`](scripts/patch_audio_i2s.py) registrado en `platformio.ini` (`extra_scripts = pre:scripts/patch_audio_i2s.py`) para que se aplique automáticamente en compilaciones locales y CI: convierte el puntero a `const uint8_t*` con `m_plCh.count += m_plCh.i2s_bytesConsumed` y eleva el timeout de `i2s_channel_write` a `50 ms`. Validado por OTA con mejora inmediata en MP3.
+- **Pendiente de valorar:** Revisar si conviene suprimir `trimDb` (`DSP_STATION_TRIM_ENABLED` / `stations.json` / `PRIVATE_STATION_TRIM_DB`) ahora que las emisoras MP3 suenan limpias sin esa distorsión.
+
 ---
 
 ## Próximos pasos planificados
 
-1. **Mejora de potencia y calidad de sonido (etapa 12–14 V):**
+1. **Valorar suprimir `trimDb`:**
+   - Probar emisoras MP3 y emisora privada con `trimDb = 0` (o `DSP_STATION_TRIM_ENABLED = 0`) para recuperar volumen neto tras la corrección del bug I2S (P19).
+2. **Mejora de potencia y calidad de sonido (etapa 12–14 V):**
    - Valorar sustitución del MAX98357A (5 V, ~2,5 W) por **PCM5102A (DAC I2S) + TPA3118 PBTL mono** (con filtro LC real, sin cambios de firmware) o **TAS5805M** (I2S + DSP I2C), alimentado a **12–14 V** + conversor *buck* a 5 V para el ESP32-S3.
-2. **Cableado I2S firme:**
+3. **Cableado I2S firme:**
    - Fijar `BCLK`, `LRC` y `DIN` en las bornas de tornillo de la placa de expansión para eliminar el chisporroteo por holgura de los Dupont.
-3. **Ensamblaje mecánico definitivo** en el mueble de madera con el frontal impreso de `165 × 136 mm`.
+4. **Ensamblaje mecánico definitivo** en el mueble de madera con el frontal impreso de `165 × 136 mm`.
