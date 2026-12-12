@@ -475,6 +475,12 @@ void RadioApp::loop() {
             snprintf(timeStr, sizeof(timeStr), "%02d:%02d:%02d", ti.tm_hour, ti.tm_min, ti.tm_sec);
         }
         int curRssi = wifiOk ? (int)WiFi.RSSI() : 0;
+        char lastInfoCopy[sizeof(m_lastAudioInfo)];
+        portENTER_CRITICAL(&m_audioMux);
+        memcpy(lastInfoCopy, m_lastAudioInfo, sizeof(lastInfoCopy));
+        portEXIT_CRITICAL(&m_audioMux);
+        lastInfoCopy[sizeof(lastInfoCopy) - 1] = '\0';
+
         Serial.printf("[beat] %lu fw=%s wifi=%s(%d,%s) ip=%s time=%s st=%d/%u buf=%d run=%d vol=%u heap=%u minheap=%u psram=%u srate=%u samp=%lu peak=%d/%d last=\"%s\"\n",
                       (unsigned long)m_lastBeatMs,
                       FW_VERSION,
@@ -488,7 +494,7 @@ void RadioApp::loop() {
                       (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMinFreeHeap(),
                       (unsigned)ESP.getFreePsram(), (unsigned)m_audio.sampleRate(),
                       (unsigned long)m_audio.dbgSamples(), (int)m_audio.dbgPcmPeak(), (int)m_audio.dbgOutPeak(),
-                      m_lastAudioInfo);
+                      lastInfoCopy);
 
         // Vigilancia de roaming: si la señal cae por debajo de -63 dBm de forma sostenida
         if (wifiOk && !m_webPortal.isRescueApActive() && curRssi < -63) {
@@ -697,8 +703,10 @@ void RadioApp::onAudioEvent(AudioEngine::State st) {
 
 void RadioApp::onAudioInfo(uint8_t ev, const char* msg) {
     if (!msg) return;
+    portENTER_CRITICAL(&m_audioMux);
     strncpy(m_lastAudioInfo, msg, sizeof(m_lastAudioInfo) - 1);
     m_lastAudioInfo[sizeof(m_lastAudioInfo) - 1] = '\0';
+    portEXIT_CRITICAL(&m_audioMux);
     Serial.printf("[audio] (%u) %s\n", (unsigned)ev, msg);
 
     // Solo ev == 2 corresponde a Audio::evt_streamtitle (título ICY real)

@@ -259,6 +259,12 @@ Para mantener la privacidad de eventos/cumpleaños sin comprometer el Pull OTA d
 - **Solución:** Creado el script de parcheo previo [`scripts/patch_audio_i2s.py`](scripts/patch_audio_i2s.py) registrado en `platformio.ini` (`extra_scripts = pre:scripts/patch_audio_i2s.py`) para que se aplique automáticamente en compilaciones locales y CI: convierte el puntero a `const uint8_t*` con `m_plCh.count += m_plCh.i2s_bytesConsumed` y eleva el timeout de `i2s_channel_write` a `50 ms`. Validado por OTA con mejora inmediata en MP3.
 - **Pendiente de valorar:** Revisar si conviene suprimir `trimDb` (`DSP_STATION_TRIM_ENABLED` / `stations.json` / `PRIVATE_STATION_TRIM_DB`) ahora que las emisoras MP3 suenan limpias sin esa distorsión.
 
+### P20 — Higiene de concurrencia entre núcleos (`std::atomic` y `m_audioMux`) [RESUELTO — 12/12/2026]
+- **Cambios (`AudioEngine`, `RadioApp`):**
+  - Sustituidas las cachés `volatile` y el estado compartido `m_state` en `AudioEngine` (`m_runningCache`, `m_rateCache`, `m_bitRateCache`, `m_channelsCache`, `m_bpsCache`, `m_codecCache`, `m_bufFilledCache`, `m_bufFreeCache`) por `std::atomic` con ordenación explícita (`acquire`/`release` en `m_state` y `relaxed` en contadores/telemetría), y `m_active` (exclusivo de `taskLoop`) pasado a `bool` normal.
+  - Protegido el acceso concurrente a `m_lastAudioInfo` en `RadioApp` (`onAudioInfo` y *heartbeat* en `loop`) mediante la sección crítica `m_audioMux`.
+- **Verificación:** Compilación limpia (`esp32-s3-n16r8-ota`) sin errores ni advertencias.
+
 ---
 
 ## Próximos pasos planificados

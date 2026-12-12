@@ -227,7 +227,7 @@ void AudioEngine::taskLoop() {
     for (;;) {
         TickType_t waitTicks = portMAX_DELAY;
         if (m_active) {
-            waitTicks = m_runningCache ? 1 : pdMS_TO_TICKS(100);
+            waitTicks = m_runningCache.load(std::memory_order_relaxed) ? 1 : pdMS_TO_TICKS(100);
         }
 
         if (xQueueReceive(s_audioQueue, &msg, waitTicks) == pdPASS) {
@@ -260,7 +260,7 @@ void AudioEngine::taskLoop() {
                     setState(State::Connecting);
                     Serial.printf("[audio] Conectando a stream: %s\n", m_url);
                     m_audio->connecttohost(m_url);
-                    m_runningCache = true;
+                    m_runningCache.store(true, std::memory_order_relaxed);
                     lastReconnectAttemptMs = millis();
                     break;
                 }
@@ -269,7 +269,7 @@ void AudioEngine::taskLoop() {
                     m_active = false;
                     performFadeOut();
                     m_audio->stopSong();
-                    m_runningCache = false;
+                    m_runningCache.store(false, std::memory_order_relaxed);
                     m_fadeInPending = false;
                     m_fadingIn = false;
                     m_currentVol = 0;
@@ -288,7 +288,7 @@ void AudioEngine::taskLoop() {
         }
 
         if (m_active) {
-            if (m_runningCache) {
+            if (m_runningCache.load(std::memory_order_relaxed)) {
                 // Alimentar el búfer PSRAM agresivamente (especialmente en streams 256 kbps como SomaFM)
                 for (int i = 0; i < 16; ++i) {
                     m_audio->loop();
@@ -313,7 +313,7 @@ void AudioEngine::taskLoop() {
                             m_fadeInPending = false;
                             m_fadingIn = true;
                             m_lastFadeStepMs = now;
-                            if (m_audio->isRunning() && m_state != State::Playing) {
+                            if (m_audio->isRunning() && m_state.load(std::memory_order_acquire) != State::Playing) {
                                 setState(State::Playing);
                             }
                         }
@@ -336,29 +336,31 @@ void AudioEngine::taskLoop() {
                     m_audio->setVolume(m_currentVol, 1);
                 }
 
-                m_runningCache   = m_audio->isRunning();
-                m_rateCache      = m_audio->getSampleRate();
-                m_bitRateCache   = m_audio->getBitRate();
-                m_channelsCache  = m_audio->getChannels();
-                m_bpsCache       = m_audio->getBitsPerSample();
-                m_codecCache     = m_audio->getCodecname();
-                s_streamRateHz.store(m_rateCache, std::memory_order_relaxed);
-                uint32_t filled  = m_audio->inBufferFilled();
-                m_bufFilledCache = filled;
-                m_bufFreeCache   = m_audio->inBufferFree();
+                bool running = m_audio->isRunning();
+                uint32_t rate = m_audio->getSampleRate();
+                uint32_t filled = m_audio->inBufferFilled();
+                m_runningCache.store(running, std::memory_order_relaxed);
+                m_rateCache.store(rate, std::memory_order_relaxed);
+                m_bitRateCache.store(m_audio->getBitRate(), std::memory_order_relaxed);
+                m_channelsCache.store(m_audio->getChannels(), std::memory_order_relaxed);
+                m_bpsCache.store(m_audio->getBitsPerSample(), std::memory_order_relaxed);
+                m_codecCache.store(m_audio->getCodecname(), std::memory_order_relaxed);
+                s_streamRateHz.store(rate, std::memory_order_relaxed);
+                m_bufFilledCache.store(filled, std::memory_order_relaxed);
+                m_bufFreeCache.store(m_audio->inBufferFree(), std::memory_order_relaxed);
                 uint32_t prevMin = m_bufMinCache.load(std::memory_order_relaxed);
                 if (filled < prevMin) m_bufMinCache.store(filled, std::memory_order_relaxed);
 
-                if (!m_runningCache) {
+                if (!running) {
                     Serial.println("[audio] Stream interrumpido involuntariamente (caida de conexion/servidor)");
                     setState(State::Connecting);
                     lastReconnectAttemptMs = millis();
                 }
             } else {
-                m_rateCache      = 0;
+                m_rateCache.store(0, std::memory_order_relaxed);
                 s_streamRateHz.store(0, std::memory_order_relaxed);
-                m_bufFilledCache = 0;
-                m_bufFreeCache   = 0;
+                m_bufFilledCache.store(0, std::memory_order_relaxed);
+                m_bufFreeCache.store(0, std::memory_order_relaxed);
 
                 uint32_t now = millis();
                 if (WiFi.isConnected() && (now - lastReconnectAttemptMs >= 2000)) {
@@ -373,15 +375,15 @@ void AudioEngine::taskLoop() {
                         m_warmupFrames = 0;
                         m_fadeInStartMs = millis();
                         m_audio->connecttohost(m_url);
-                        m_runningCache = true;
+                        m_runningCache.store(true, std::memory_order_relaxed);
                     }
                 }
             }
         } else {
-            m_rateCache      = 0;
+            m_rateCache.store(0, std::memory_order_relaxed);
             s_streamRateHz.store(0, std::memory_order_relaxed);
-            m_bufFilledCache = 0;
-            m_bufFreeCache   = 0;
+            m_bufFilledCache.store(0, std::memory_order_relaxed);
+            m_bufFreeCache.store(0, std::memory_order_relaxed);
         }
     }
 }
@@ -442,8 +444,9 @@ void AudioEngine::handleInfoText(const char* text) {
 }
 
 uint32_t AudioEngine::bufferMin() {
-    uint32_t v = m_bufMinCache.exchange(m_bufFilledCache, std::memory_order_relaxed);
-    return (v == 0xFFFFFFFFUL) ? m_bufFilledCache : v;
+    uint32_t cur = m_bufFilledCache.load(std::memory_order_relaxed);
+    uint32_t v = m_bufMinCache.exchange(cur, std::memory_order_relaxed);
+    return (v == 0xFFFFFFFFUL) ? cur : v;
 }
 uint32_t AudioEngine::dbgSamples() {
     return s_dbgSamples.load(std::memory_order_relaxed);
@@ -475,13 +478,12 @@ void AudioEngine::handleStationName(const char* name) {
 }
 void AudioEngine::handleStreamTitle(const char* title) {
     if (m_infoHandler) m_infoHandler(2, title);
-    if (m_state != State::Playing) {
-        m_state = State::Playing;
-        if (m_stateHandler) m_stateHandler(m_state);
+    if (m_state.exchange(State::Playing, std::memory_order_acq_rel) != State::Playing) {
+        if (m_stateHandler) m_stateHandler(State::Playing);
     }
 }
 
 void AudioEngine::setState(State st) {
-    m_state = st;
+    m_state.store(st, std::memory_order_release);
     if (m_stateHandler) m_stateHandler(st);
 }
