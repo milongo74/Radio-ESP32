@@ -54,8 +54,7 @@ private:
     enum class StandbyView : uint8_t {
         Clock = 0,
         Weather = 1,
-        Calendar = 2,
-        Daily = 3,
+        Daily = 2,
     };
 
     U8G2_SH1106_128X64_NONAME_F_HW_I2C m_disp{
@@ -89,7 +88,7 @@ private:
     // Standby carousel & anti-burn-in state
     int8_t m_lastMin = -1;
     uint32_t m_lastClockCheckMs = 0;
-    uint8_t m_carouselStep = 0;          // 0..5 (Hora, Clima, Cal, Hora, Clima, Diario)
+    uint8_t m_carouselStep = 0;          // 0..4 (Hora, Clima, Hora, Clima, Diario)
     StandbyView m_activeView = StandbyView::Clock;
     uint32_t m_viewStartedMs = 0;
     uint32_t m_manualHoldUntilMs = 0;
@@ -129,7 +128,6 @@ private:
     void drawStandbyView(StandbyView view, const struct tm& ti, bool showArrows);
     void drawStandbyClock(const struct tm& ti, int8_t dx, int8_t dy, bool showArrows);
     void drawStandbyWeather(const struct tm& ti, int8_t dx, int8_t dy, bool showArrows);
-    void drawStandbyCalendar(const struct tm& ti, int8_t dx, int8_t dy, bool showArrows);
     void drawStandbyDaily(const struct tm& ti, int8_t dx, int8_t dy, bool showArrows);
 
     // Playback & Overlays
@@ -142,10 +140,9 @@ private:
     void drawPresetSavedOverlay(uint8_t presetNum);
     void drawEqOverlayView(uint8_t eqMode);
 
-    // Weather icons & labels
-    void drawWeatherIcon20(int16_t x, int16_t y, uint8_t condition, bool isNight);
+    // Weather icons & utilities
+    void drawWeatherIcon24(int16_t x, int16_t y, uint8_t condition, bool isNight);
     void drawWeatherIcon12(int16_t x, int16_t y, uint8_t condition, bool isNight);
-    static const char* weatherShortLabel(uint8_t condition, bool valid);
     void drawWrappedUtf8Lines(const char* text, int16_t centerX, int16_t startY, int16_t lineH,
                               int16_t maxW, uint8_t maxLines);
 };

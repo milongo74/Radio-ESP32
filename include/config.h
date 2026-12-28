@@ -43,6 +43,10 @@
 #define NVS_WRITE_DELAY_MS 1000
 #define VOLUME_OVERLAY_MS 2000
 
+// ---- Watchdog de audio (recuperacion ante live-lock de decodificador / stream congelado) ----
+#define AUDIO_STALL_CONNECT_TIMEOUT_MS 12000UL // Sin muestras PCM tras conectar
+#define AUDIO_STALL_PLAYING_TIMEOUT_MS  7000UL // Sin muestras PCM durante reproduccion -> reconectar
+
 // ---- DSP revisable (MAX98357A + driver Nest Mini) ----
 // Cada ajuste se puede descartar por separado poniendo su flag a 0.
 #define DSP_HIGHPASS_ENABLED        1
@@ -53,7 +57,7 @@
 // reescritos sin realces; no se aplica ningun corte global por defecto.
 #define DSP_SUBTRACTIVE_EQ_ENABLED  1   // habilita los modos EQ 1-3 sustractivos
 
-#define DSP_STATION_TRIM_ENABLED    1
+#define DSP_STATION_TRIM_ENABLED    0
 #define DSP_STATION_TRIM_MIN_DB     (-9)   // "trimDb" opcional por emisora en stations.json
 #define DSP_STATION_TRIM_MAX_DB     0      // nunca positivo: no se gana nivel a costa de recorte
 
@@ -98,7 +102,6 @@
 // ---- Carrusel Standby y Anti-burn-in ----
 #define STANDBY_DUR_CLOCK_MS       15000UL
 #define STANDBY_DUR_WEATHER_MS     12000UL
-#define STANDBY_DUR_CALENDAR_MS    10000UL
 #define STANDBY_DUR_DAILY_MS       12000UL
 #define STANDBY_MANUAL_HOLD_MS     28000UL  // Pausa de cortesía tras pulsar PREV/NEXT en Standby
 #define STANDBY_NIGHT_PEEK_MS      12000UL  // Ojeada nocturna 01:00-06:00 sin despertar audio

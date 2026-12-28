@@ -85,28 +85,6 @@ static const char* const MON_FULL_ES[12] = {
     "JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"
 };
 
-uint8_t daysInMonth(int year, int mon0) {
-    static const uint8_t dm[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-    if (mon0 < 0 || mon0 > 11) return 30;
-    if (mon0 == 1) {
-        bool leap = ((year % 4 == 0) && (year % 100 != 0)) || (year % 400 == 0);
-        return leap ? 29 : 28;
-    }
-    return dm[mon0];
-}
-
-// Día de la semana del día 1 del mes en formato Lunes=0 .. Domingo=6
-uint8_t firstWeekdayMon0(int year, int mon0) {
-    struct tm first = {};
-    first.tm_year = year - 1900;
-    first.tm_mon  = mon0;
-    first.tm_mday = 1;
-    first.tm_hour = 12;
-    mktime(&first);
-    // tm_wday: 0=Dom, 1=Lun .. 6=Sab -> Lun=0 .. Dom=6
-    return (uint8_t)((first.tm_wday + 6) % 7);
-}
-
 // Icono pequeño de nota musical (7x8 XBM LSB-first)
 static const uint8_t ICON_NOTE_7X8[] PROGMEM = {
     0x78, 0x48, 0x48, 0x48, 0x4E, 0x7E, 0x76, 0x00
@@ -330,7 +308,7 @@ void DisplayManager::standbyNavigate(int8_t delta) {
     struct tm ti;
     bool hasTime = getLocalTime(&ti, 0);
     bool hasDaily = hasTime && m_daily && m_daily->hasContentForDate(ti);
-    uint8_t viewCount = hasDaily ? 4 : 3;
+    uint8_t viewCount = hasDaily ? 3 : 2;
 
     int8_t cur = (int8_t)m_activeView;
     if (cur >= (int8_t)viewCount) cur = 0;
@@ -341,9 +319,8 @@ void DisplayManager::standbyNavigate(int8_t delta) {
     switch (m_activeView) {
         case StandbyView::Clock:    m_carouselStep = 0; break;
         case StandbyView::Weather:  m_carouselStep = 1; break;
-        case StandbyView::Calendar: m_carouselStep = 2; break;
         case StandbyView::Daily:
-            m_carouselStep = 5;
+            m_carouselStep = 4;
             m_dailyTurn++;
             break;
     }
@@ -540,19 +517,17 @@ void DisplayManager::drawStandby(uint32_t nowMs) {
 
     applyAdaptiveContrast(ti, true, false);
 
-    // Carrusel automático de 6 pasos: Hora -> Clima -> Calendario -> Hora -> Clima -> Diario
-    static const StandbyView kSteps[6] = {
+    // Carrusel automático de 5 pasos: Hora -> Clima -> Hora -> Clima -> Diario
+    static const StandbyView kSteps[5] = {
         StandbyView::Clock,
         StandbyView::Weather,
-        StandbyView::Calendar,
         StandbyView::Clock,
         StandbyView::Weather,
         StandbyView::Daily,
     };
-    static const uint32_t kDurs[6] = {
+    static const uint32_t kDurs[5] = {
         STANDBY_DUR_CLOCK_MS,
         STANDBY_DUR_WEATHER_MS,
-        STANDBY_DUR_CALENDAR_MS,
         STANDBY_DUR_CLOCK_MS,
         STANDBY_DUR_WEATHER_MS,
         STANDBY_DUR_DAILY_MS,
@@ -561,10 +536,10 @@ void DisplayManager::drawStandby(uint32_t nowMs) {
     bool inManualHold = (m_manualHoldUntilMs != 0 && nowMs < m_manualHoldUntilMs);
     if (!inManualHold) {
         m_manualHoldUntilMs = 0;
-        uint32_t dur = kDurs[m_carouselStep % 6];
+        uint32_t dur = kDurs[m_carouselStep % 5];
         if (nowMs - m_viewStartedMs >= dur) {
-            uint8_t nextStep = (uint8_t)((m_carouselStep + 1) % 6);
-            if (nextStep == 5 && (!m_daily || !m_daily->hasContentForDate(ti))) {
+            uint8_t nextStep = (uint8_t)((m_carouselStep + 1) % 5);
+            if (nextStep == 4 && (!m_daily || !m_daily->hasContentForDate(ti))) {
                 nextStep = 0;
             }
             if (nextStep == 0) {
@@ -594,7 +569,7 @@ void DisplayManager::drawStandby(uint32_t nowMs) {
 void DisplayManager::drawStandbyView(StandbyView view, const struct tm& ti, bool showArrows) {
     m_disp.clearBuffer();
     int8_t dx = 0, dy = 0;
-    getPixelShift(dx, dy, view == StandbyView::Calendar);
+    getPixelShift(dx, dy, false);
 
     switch (view) {
         case StandbyView::Clock:
@@ -602,9 +577,6 @@ void DisplayManager::drawStandbyView(StandbyView view, const struct tm& ti, bool
             break;
         case StandbyView::Weather:
             drawStandbyWeather(ti, dx, dy, showArrows);
-            break;
-        case StandbyView::Calendar:
-            drawStandbyCalendar(ti, dx, dy, showArrows);
             break;
         case StandbyView::Daily:
             drawStandbyDaily(ti, dx, dy, showArrows);
@@ -658,7 +630,7 @@ void DisplayManager::drawStandbyClock(const struct tm& ti, int8_t dx, int8_t dy,
 
 void DisplayManager::drawStandbyWeather(const struct tm& ti, int8_t dx, int8_t dy, bool showArrows) {
     (void)ti;
-    // 2A dual Vigo / Yecla anti-burn-in: cabeceras subrayadas + iconos 20x16 contorno + etiquetas cortas
+    // 2A dual Vigo / Yecla sin descriptor textual: iconos grandes 24x20 + temperatura hero 18 px
     auto drawCityCol = [&](int16_t centerX, const char* city,
                            bool valid, float temp, uint8_t cond, bool isDay) {
         // Cabecera limpia con subrayado fino (sin bloques sólidos)
@@ -668,125 +640,32 @@ void DisplayManager::drawStandbyWeather(const struct tm& ti, int8_t dx, int8_t d
         m_disp.drawUTF8(cx, 11 + dy, city);
         m_disp.drawHLine(centerX - 22 + dx, 13 + dy, 44);
 
-        // Icono 20x16 de contorno limpio
-        drawWeatherIcon20(centerX - 10 + dx, 16 + dy, valid ? cond : 0, !isDay);
+        // Icono grande 24x20 de contorno limpio
+        drawWeatherIcon24(centerX - 12 + dx, 17 + dy, valid ? cond : 0, !isDay);
 
-        // Temperatura grande
+        // Temperatura protagonista (18 px bold; auto-ajuste a 14 px si supera 54 px, p. ej. -12°C)
         char tBuf[12];
         if (valid) {
             snprintf(tBuf, sizeof(tBuf), "%d°C", (int)roundf(temp));
         } else {
             snprintf(tBuf, sizeof(tBuf), "--°C");
         }
-        m_disp.setFont(u8g2_font_helvB12_tf);
+        m_disp.setFont(u8g2_font_helvB18_tf);
         int16_t tw = m_disp.getUTF8Width(tBuf);
-        m_disp.drawUTF8(centerX - tw / 2 + dx, 48 + dy, tBuf);
-
-        // Etiqueta corta fija (<=9 chars)
-        const char* lbl = weatherShortLabel(cond, valid);
-        m_disp.setFont(u8g2_font_5x8_tf);
-        int16_t lw = m_disp.getUTF8Width(lbl);
-        m_disp.drawUTF8(centerX - lw / 2 + dx, 60 + dy, lbl);
+        if (tw > 54) {
+            m_disp.setFont(u8g2_font_helvB14_tf);
+            tw = m_disp.getUTF8Width(tBuf);
+        }
+        m_disp.drawUTF8(centerX - tw / 2 + dx, 59 + dy, tBuf);
     };
 
     drawCityCol(33, "VIGO",  m_weatherValid,      m_weatherTemp,      m_weatherCondition,      m_weatherIsDay);
     drawCityCol(95, "YECLA", m_weatherYeclaValid, m_weatherYeclaTemp, m_weatherYeclaCondition, m_weatherYeclaIsDay);
     drawDottedVLine(64 + dx, 4 + dy, 56);
 
-    // Flechas laterales en zona MEDIA-INFERIOR (Y=44)
+    // Flechas laterales en zona MEDIA (Y=25, a la altura de los iconos, lejos de las cifras grandes)
     if (showArrows) {
-        drawNavArrows(44);
-    }
-}
-
-void DisplayManager::drawStandbyCalendar(const struct tm& ti, int8_t dx, int8_t dy, bool showArrows) {
-    // 3B minicalendario mensual real con safe margin para flechas en zona INFERIOR (Y=56)
-    const int year = ti.tm_year + 1900;
-    const int mon0 = ti.tm_mon % 12;
-    const uint8_t today = (uint8_t)ti.tm_mday;
-    const uint8_t firstDow = firstWeekdayMon0(year, mon0);
-    const uint8_t nDays = daysInMonth(year, mon0);
-
-    // Rejilla L-D: X=4..81 (7 columnas x 11 px = 77 px)
-    const int16_t gridX = 5 + dx;
-    const int16_t colW  = 11;
-    static const char* const DOW_1[7] = {"L", "M", "X", "J", "V", "S", "D"};
-
-    m_disp.setFont(u8g2_font_5x8_tf);
-    for (uint8_t c = 0; c < 7; ++c) {
-        int16_t cx = gridX + c * colW + 3;
-        m_disp.drawStr(cx, 8 + dy, DOW_1[c]);
-    }
-    m_disp.drawHLine(gridX, 10 + dy, 76);
-
-    // Días del mes (hasta 6 filas x 8 px = Y=18..58)
-    m_disp.setFont(u8g2_font_4x6_tr);
-    for (uint8_t d = 1; d <= nDays; ++d) {
-        uint8_t slot = firstDow + (d - 1);
-        uint8_t row = slot / 7;
-        uint8_t col = slot % 7;
-        if (row >= 6) break;
-
-        int16_t cellX = gridX + col * colW;
-        int16_t cellY = 12 + row * 8 + dy;
-
-        char dBuf[4];
-        snprintf(dBuf, sizeof(dBuf), "%u", (unsigned)d);
-        int16_t dw = m_disp.getStrWidth(dBuf);
-
-        if (d == today) {
-            m_disp.drawBox(cellX, cellY, 10, 7);
-            m_disp.setDrawColor(0);
-            m_disp.drawStr(cellX + (10 - dw) / 2, cellY + 6, dBuf);
-            m_disp.setDrawColor(1);
-        } else {
-            m_disp.drawStr(cellX + (10 - dw) / 2, cellY + 6, dBuf);
-        }
-    }
-
-    // Separador vertical punteado en X=84
-    drawDottedVLine(84 + dx, 2 + dy, 58);
-
-    // Panel derecho (X=87..122, centro=104)
-    const int16_t rCenter = 104 + dx;
-
-    // Mes en marco hueco anti-burn-in
-    m_disp.drawRFrame(88 + dx, 2 + dy, 33, 12, 2);
-    m_disp.setFont(u8g2_font_6x10_tf);
-    const char* mStr = MON_SHORT_ES[mon0];
-    int16_t mw = m_disp.getUTF8Width(mStr);
-    m_disp.drawUTF8(rCenter - mw / 2, 11 + dy, mStr);
-
-    // Año
-    char yBuf[8];
-    snprintf(yBuf, sizeof(yBuf), "%d", year);
-    m_disp.setFont(u8g2_font_5x8_tf);
-    int16_t yw = m_disp.getStrWidth(yBuf);
-    m_disp.drawStr(rCenter - yw / 2, 22 + dy, yBuf);
-
-    // Día grande
-    char dayBuf[4];
-    snprintf(dayBuf, sizeof(dayBuf), "%u", (unsigned)today);
-    m_disp.setFont(u8g2_font_helvB14_tf);
-    int16_t dayW = m_disp.getStrWidth(dayBuf);
-    m_disp.drawStr(rCenter - dayW / 2, 39 + dy, dayBuf);
-
-    // Día de la semana
-    const char* dStr = DOW_SHORT_ES[ti.tm_wday % 7];
-    m_disp.setFont(u8g2_font_6x10_tf);
-    int16_t dowW = m_disp.getUTF8Width(dStr);
-    m_disp.drawUTF8(rCenter - dowW / 2, 50 + dy, dStr);
-
-    // Hora discreta
-    char hBuf[8];
-    snprintf(hBuf, sizeof(hBuf), "%02d:%02d", ti.tm_hour, ti.tm_min);
-    m_disp.setFont(u8g2_font_5x8_tf);
-    int16_t hw = m_disp.getStrWidth(hBuf);
-    m_disp.drawStr(rCenter - hw / 2, 60 + dy, hBuf);
-
-    // Flechas laterales en zona INFERIOR (Y=56), sin solapar con ninguna fila del calendario ni panel derecho
-    if (showArrows) {
-        drawNavArrows(56);
+        drawNavArrows(25);
     }
 }
 
@@ -1135,21 +1014,21 @@ void DisplayManager::drawEqOverlayView(uint8_t eqMode) {
 //  ICONOS 1-BIT DE CONTORNO Y UTILIDADES UTF-8
 // =========================================================================
 
-void DisplayManager::drawWeatherIcon20(int16_t x, int16_t y, uint8_t condition, bool isNight) {
-    const uint8_t* icon = ICON20_UNKNOWN;
+void DisplayManager::drawWeatherIcon24(int16_t x, int16_t y, uint8_t condition, bool isNight) {
+    const uint8_t* icon = ICON24_UNKNOWN;
     switch (condition) {
-        case 1: icon = isNight ? ICON20_MOON : ICON20_SUN; break;
-        case 2: icon = isNight ? ICON20_PARTLY_NIGHT : ICON20_PARTLY_DAY; break;
-        case 3: icon = ICON20_CLOUD; break;
-        case 4: icon = ICON20_FOG; break;
-        case 5: icon = ICON20_DRIZZLE; break;
-        case 6: icon = ICON20_RAIN; break;
-        case 7: icon = ICON20_HEAVY_RAIN; break;
-        case 8: icon = ICON20_STORM; break;
-        case 9: icon = ICON20_SNOW; break;
-        default: icon = ICON20_UNKNOWN; break;
+        case 1: icon = isNight ? ICON24_MOON : ICON24_SUN; break;
+        case 2: icon = isNight ? ICON24_PARTLY_NIGHT : ICON24_PARTLY_DAY; break;
+        case 3: icon = ICON24_CLOUD; break;
+        case 4: icon = ICON24_FOG; break;
+        case 5: icon = ICON24_DRIZZLE; break;
+        case 6: icon = ICON24_RAIN; break;
+        case 7: icon = ICON24_HEAVY_RAIN; break;
+        case 8: icon = ICON24_STORM; break;
+        case 9: icon = ICON24_SNOW; break;
+        default: icon = ICON24_UNKNOWN; break;
     }
-    m_disp.drawXBMP(x, y, 20, 16, icon);
+    m_disp.drawXBMP(x, y, 24, 20, icon);
 }
 
 void DisplayManager::drawWeatherIcon12(int16_t x, int16_t y, uint8_t condition, bool isNight) {
@@ -1167,22 +1046,6 @@ void DisplayManager::drawWeatherIcon12(int16_t x, int16_t y, uint8_t condition, 
         default: return;
     }
     m_disp.drawXBMP(x, y, 12, 12, icon);
-}
-
-const char* DisplayManager::weatherShortLabel(uint8_t condition, bool valid) {
-    if (!valid) return "Sin datos";
-    switch (condition) {
-        case 1: return "Despejado";
-        case 2: return "Nubes";
-        case 3: return "Nublado";
-        case 4: return "Niebla";
-        case 5: return "Llovizna";
-        case 6: return "Lluvia";
-        case 7: return "Intensa";
-        case 8: return "Tormenta";
-        case 9: return "Nieve";
-        default: return "Sin datos";
-    }
 }
 
 void DisplayManager::drawWrappedUtf8Lines(const char* text, int16_t centerX, int16_t startY,

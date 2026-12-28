@@ -2,7 +2,7 @@
 
 Radio de streaming por Internet de sobremesa, autónoma y de cero mantenimiento, basada en **ESP32-S3 N16R8** (16 MB Flash Quad, 8 MB PSRAM Octal). Reutiliza el **conjunto acústico sellado de un Google Nest Mini (2ª generación)** integrado en una **caja de madera con panel frontal impreso en 3D (`165 × 136 mm`)**.
 
-Diseñada para un uso cotidiano inmediato y fiable: arranca en modo reposo seguro tras cortes de luz, sintoniza la última emisora y volumen guardados, cuenta con **cruceta de navegación de 5 direcciones**, **barra de 5 memorias (*presets*) físicas**, pantalla **OLED de 1,3"** con carrusel en Standby (**Hora, Clima dual Vigo/Yecla, Calendario mensual y Tarjeta diaria desde GitHub**), vista Hi-Fi con dial y ticker ICY en reproducción, portal web de configuración y **actualizaciones OTA automáticas desde GitHub Releases** con *rollback* de seguridad.
+Diseñada para un uso cotidiano inmediato y fiable: arranca en modo reposo seguro tras cortes de luz, sintoniza la última emisora y volumen guardados, cuenta con **cruceta de navegación de 5 direcciones**, **barra de 5 memorias (*presets*) físicas**, pantalla **OLED de 1,3"** con carrusel en Standby (**Hora, Clima dual Vigo/Yecla y Tarjeta diaria desde GitHub**), vista Hi-Fi con dial y ticker ICY en reproducción, portal web de configuración y **actualizaciones OTA automáticas desde GitHub Releases** con *rollback* de seguridad.
 
 ---
 
@@ -29,7 +29,7 @@ Diseñada para un uso cotidiano inmediato y fiable: arranca en modo reposo segur
 * **5 Memorias Físicas (*Presets*)**: Pulsación corta para sintonizar al instante (incluso despertando desde Standby); pulsación larga (> 2 s) para memorizar la emisora actual con confirmación en pantalla OLED.
 * **Interfaz OLED v3 (UTF-8 completo) con Protección Anti-*Burn-in***:
   * **En reproducción (Estilo Hi-Fi Dial)**: Cabecera limpia (`▶ n/N` + hora local o alerta `Sin Wi-Fi`), **nombre completo de emisora garantizado** en 1–2 líneas balanceadas (`_tf` UTF-8), **dial dinámico** adaptado al catálogo de emisoras, estado `Conectando...`, **ticker ICY** con *marquee* sustituyendo al dial cuando el stream envía canción/programa, y *overlays* Hi-Fi de Volumen (21 bloques), Memoria Guardada y Ecualizador (manteniendo `OK` 1,5 s).
-  * **En reposo (Standby)**: Carrusel automático de **6 pasos** (`Hora → Clima → Calendario → Hora → Clima → Diario`) navegable manualmente con `PREV`/`NEXT` entre las 4 vistas (flechas `< >` a altura variable por pantalla y pausa de cortesía de 28 s), iconos meteorológicos 1-bit de contorno limpio (**Vigo / Yecla**), calendario mensual real, tarjeta diaria de refranes/efemérides/eventos (`daily.json`), *pixel-shift* orbital, **contraste adaptativo solar** y **apagado nocturno** (`01:00–06:00`) con **ojeada de 12 s** al pulsar la cruceta sin encender el audio.
+  * **En reposo (Standby)**: Carrusel automático de **5 pasos** (`Hora → Clima → Hora → Clima → Diario`) navegable manualmente con `PREV`/`NEXT` entre las 3 vistas (flechas `< >` a altura variable por pantalla y pausa de cortesía de 28 s), vista dual **Vigo / Yecla** limpia con iconos 1-bit `24×20` y temperaturas grandes de `18 px`, tarjeta diaria de refranes/efemérides/eventos (`daily.json`), *pixel-shift* orbital, **contraste adaptativo solar** y **apagado nocturno** (`01:00–06:00`) con **ojeada de 12 s** al pulsar la cruceta sin encender el audio.
 * **Wi-Fi con *Roaming* Inteligente y Portal de Rescate**: Escaneo multicanal para fijar el nodo (BSSID) con mejor RSSI, migración automática si la señal cae de `-63 dBm` y punto de acceso cautivo (`Radio-Config`) si no hay red tras 2 minutos o al mantener `OK` durante 8 segundos.
 * **Gestión Remota Cero Mantenimiento**:
   * **Pull OTA desde GitHub Releases**: Comprobación periódica en Standby de `version.json` con descarga HTTPS, barra de progreso en OLED y **rollback automático** si el nuevo firmware falla al arrancar o no conecta a Wi-Fi.
@@ -52,7 +52,7 @@ lib/
   AudioEngine/              → Tarea FreeRTOS de red/cola en Core 0 (volumen atómico), anti-pop, EQ sustractiva y DSP I2S (HPF 90 Hz, trimDb, soft clipper) en Core 1
   ConfigStorage/            → Persistencia en NVS (emisora, volumen, EQ, 5 presets, Wi-Fi, emisora privada, flags OTA)
   DailyContent/             → Cliente HTTPS con ETag/Bearer y caché LittleFS para daily.json (eventos/refranes)
-  DisplayManager/           → Interfaz OLED SH1106 v3 (Standby 4 vistas, Reproducción Hi-Fi Dial/ICY, WeatherIcons.h)
+  DisplayManager/           → Interfaz OLED SH1106 v3 (Standby 3 vistas, Reproducción Hi-Fi Dial/ICY, WeatherIcons.h)
   InputController/          → Lectura de 10 botones con debounce, repetición continua y doble pulsación larga (OK)
   RemoteOta/                → Cliente HTTPS Pull OTA contra GitHub Releases y control de rollback
   Stations/                 → Gestor de emisoras en LittleFS (/stations.json), sincronización remota e inyección de emisora privada

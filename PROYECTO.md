@@ -2,22 +2,24 @@
 
 ## Descripción del proyecto
 
-Radio de streaming por Internet de sobremesa, autónoma y de cero mantenimiento, basada en **ESP32-S3 N16R8** (16 MB Flash Quad, 8 MB PSRAM Octal). Reproduce emisoras de radio en MP3, AAC y HLS (`m3u8`) por I2S hacia un amplificador **MAX98357A** conectado al **módulo acústico sellado completo de un Google Nest Mini (2ª generación, 40 mm, 4 Ω)**. Cuenta con pantalla **OLED SH1106 1.3" 128×64 (I2C)**, **10 pulsadores físicos** (cruceta de 5 direcciones + barra de 5 *presets*), portal web local / AP cautivo de rescate, **actualización Pull OTA desde GitHub Releases con *rollback***, sincronización remota de emisoras en `LittleFS` y **caja de madera con frontal impreso en 3D (`165 × 136 × 3 mm`)**.
+Radio de streaming por Internet de sobremesa, autónoma y de cero mantenimiento, basada en **ESP32-S3 N16R8** (16 MB Flash Quad, 8 MB PSRAM Octal). Reproduce emisoras de radio en MP3, AAC y HLS (`m3u8`) por I2S hacia un DAC **`PCM5102`** y un amplificador mono **`TPA3118 PBTL`** alimentado a `14 V`, conectado al **módulo acústico sellado completo de un Google Nest Mini (2ª generación, 40 mm, 4 Ω)**. Cuenta con pantalla **OLED SH1106 1.3" 128×64 (I2C)**, **10 pulsadores físicos** (cruceta de 5 direcciones + barra de 5 *presets*), portal web local / AP cautivo de rescate, **actualización Pull OTA desde GitHub Releases con *rollback***, sincronización remota de emisoras en `LittleFS` y **caja de madera con frontal impreso en 3D (`165 × 136 × 3 mm`)**.
 
 ---
 
-## Hardware (estado actual — banco pre-ensamblaje)
+## Hardware (estado actual — Fase 2 validada en banco, pendiente de cerrar caja)
 
 | Componente | Detalle actual |
 |---|---|
 | **MCU** | ESP32-S3 N16R8 DevKitC-1 montado sobre placa base de expansión con bornas de tornillo y doble hilera de pines; **resistencia pull-up externa de 4,7 kΩ entre `GPIO0` y `3V3`** (garantiza arranque limpio en frío sin entrar en ROM Download Mode) |
-| **Alimentación** | Fuente **5 V / 2 A** cableada **en estrella**: un par de cables directo desde la fuente al MAX98357A y otro par independiente a la placa ESP32-S3 |
-| **Desacoplo del amplificador** | **Electrolítico de 470 µF + cerámico de 100 nF** soldados directamente sobre `VIN–GND` del MAX98357A |
-| **Amplificador** | MAX98357A — `BCLK`/`LRC`/`DIN` por I2S (actualmente mediante cables Dupont en banco), `SD` al aire (sin conectar, confirmado), **`GAIN` al aire (9 dB)** |
-| **Transductor acústico** | Conjunto acústico sellado completo de **Google Nest Mini (2ª Gen)** (cono 40 mm, 4 Ω en su cámara original), conectado por par rojo/negro a las bornas `OUT+`/`OUT−` del MAX98357A |
+| **Alimentación principal** | Adaptador original **Google Nest Mini 2ª Gen (`14 V / 1,1 A`)** directo a borna `IN` del *buck* (`13,7 V DC` en carga), derivado en paralelo hacia **`P1` (`+ DC −`)** del `TPA3118` |
+| **Regulador 5 V (*buck*)** | **ICQUANZX DC `9–36 V → 5–5,2 V / 5 A`** síncrono (`100 µF / 50 V` en entrada, `470 µF / 16 V` en salida; **`5,22 V` en vacío / `5,2 V` estables bajo carga**), cableado **en estrella**: Par 1 a `5V/GND` de la placa ESP32-S3 y Par 2 a `VIN/GND` del `PCM5102` |
+| **DAC I2S** | **DAOKAI `PCM5102` (GY-PCM5102 morada)**: 4 puentes traseros soldados con orientación verificada (`H1L`, `H2L`, `H4L` → centro+derecha `GND`; `H3L`/`XSMT` → centro+izquierda `A3V3`, medido `3,2 V DC`), **`SCK` puenteado a `GND`** (PLL interno) y 3 hilos cortos I2S (`GPIO 4/5/6`) |
+| **Mezcla y atenuador *fail-safe*** | Cable jack 3,5 mm del `PCM5102` (`Tip/L` rojo, `Ring/R` negro, `Sleeve/GND` blanco) con mezcla mono y divisor pasivo *through-hole* **¼ W al 1 %**: `2 × 10 kΩ` (`L` y `R` → nodo `IN+`) + **`150 Ω`** (`IN+` ↔ `IN−`/blanco). Atenúa `30,9 dB`, limitando por hardware la salida a **`~3,6 W` RMS en 4 Ω** (`≤ 0,51 A` peor caso en 14 V) sin depender del firmware ni tocar SMD |
+| **Amplificador** | **Socobeta `TPA3118 PBTL` mono** (placa azul con filtro LC doble bobina `330`, ganancia de fábrica `36 dB` con `R3 = 75 kΩ` / `R4 = 47 kΩ`, `Z_in = 9 kΩ`, DC diferencial en `P3` medido en **`−2,5 mV DC`**) |
+| **Transductor acústico** | Conjunto acústico sellado completo de **Google Nest Mini (2ª Gen)** (cono 40 mm, 4 Ω en su cámara original), conectado a **`P3` (`OUT+`/`OUT−`)** del `TPA3118` |
 | **Pantalla** | OLED SH1106 1.3" 128×64 de 4 pines (`U8g2` Hardware I2C 400 kHz en GPIO 8/9 con recuperación de bus). **Operativa y validada** |
 | **Controles físicos (10 botones)** | **Cruceta de 5 direcciones** (montada ya en las torretas traseras del frontal 3D) + **barra de 5 *presets*** (montada en su soporte impreso 3D), todos con común a `GND` y `INPUT_PULLUP` interno. **Operativos y validados** |
-| **Mueble y soportes 3D** | Caja de madera mecanizada + panel frontal blanco impreso en PLA (`165 × 136 × 3 mm`, pared antitransparencia de 1,4 mm y 4 orejetas traseras para bridas del Nest Mini). Pendiente de ensamblar todo el conjunto dentro de la caja |
+| **Mueble y soportes 3D** | Caja de madera mecanizada + panel frontal blanco impreso en PLA (`165 × 136 × 3 mm`, pared antitransparencia de 1,4 mm y 4 orejetas traseras para bridas del Nest Mini). Pendiente únicamente de ordenar/fijar los nuevos módulos y cerrar la trasera |
 
 ---
 
@@ -25,11 +27,11 @@ Radio de streaming por Internet de sobremesa, autónoma y de cero mantenimiento,
 
 | Señal | GPIO / Conexión | Notas |
 |---|---|---|
-| I2S BCLK | `4` | Reloj de bit I2S |
-| I2S LRC | `5` | Word Select / Left-Right Clock |
-| I2S DIN (DOUT) | `6` | Datos PCM hacia MAX98357A |
-| I2S SD_MODE | **Al aire (sin conectar, confirmado)** | *Estado real actual.* No está conectado a `VIN` ni a `GND`. |
-| I2S GAIN | **Sin conectar (9 dB)** | Tabla real datasheet MAX98357A: `100k→GND`=15 dB · `GND`=12 dB · **Flotante=9 dB** · `VIN`=6 dB · `100k→VIN`=3 dB |
+| I2S BCLK (`BCK`) | `4` | Reloj de bit I2S hacia `PCM5102` |
+| I2S LRC (`LCK`) | `5` | Word Select / Left-Right Clock hacia `PCM5102` |
+| I2S DIN (`DOUT`) | `6` | Datos PCM hacia `PCM5102` |
+| `PCM5102` `SCK` | Puenteado a **`GND`** del `PCM5102` | Activa el PLL interno del DAC |
+| `PCM5102` `VIN`/`GND` | Par independiente desde `OUT+/OUT−` del *buck* (`5,2 V`) | Alimentación en estrella (LDO interno entrega `3,2 V` en `A3V3`) |
 | OLED SCL | `9` | Hardware I2C 400 kHz (`U8G2_SH1106_128X64_NONAME_F_HW_I2C`) con recuperación de bus en arranque |
 | OLED SDA | `8` | Dirección `0x3C` (vista frontal conector arriba, izq→der: `1:VDD→3V3`, `2:GND`, `3:SCK→9`, `4:SDA→8`) |
 | Cruceta UP (Vol+) | `10` | Repetición rápida continua (`180 ms` retardo, `45 ms` cadencia); en Standby nocturno activa ojeada 12 s |
@@ -59,7 +61,7 @@ Librerías externas (`platformio.ini`):
 | `src/RadioApp.{h,cpp}` | Orquestador: Wi-Fi con *roaming* BSSID, máquina de standby, eventos de entrada, comandos serie, coordinación de OTA local/remoto y telemetría `[beat]` cada 5 s |
 | `lib/AudioEngine/` | Construcción diferida de `Audio` en `begin()`, tarea de red (`audioplay`, prioridad 1 en **Core 0**) + tarea interna de decodificación/I2S (`PeriodicTask` fijada al **Core 1**), cola de control (`xQueueCreate(10)`), volumen atómico *último gana*, fundidos *anti-pop*, EQ sustractiva (`setTone`) y DSP por muestra en `audio_process_i2s` (paso alto 90 Hz con frecuencia nativa, `trimDb` por emisora y *soft clipper* ~−1 dBFS) |
 | `lib/InputController/` | Máquina de estados para **10 botones** con *debounce* (30 ms), auto-repetición diferenciada y doble umbral de pulsación larga (`OK`: 1,5 s EQ / 8 s rescate Wi-Fi; *presets*: 2 s memorizar) |
-| `lib/DisplayManager/` | Interfaz OLED SH1106 v3 (UTF-8 `_tf` + `WeatherIcons.h`): reproducción estilo **Hi-Fi Dial** dinámico con nombre completo en 1–2 líneas, ticker **ICY** (*marquee*), *overlays* de volumen/preset/EQ; **Standby de 4 vistas** en carrusel de 6 pasos (`Hora → Clima → Calendario → Hora → Clima → Diario`), flechas `< >` a altura variable, *pixel-shift* orbital, brillo adaptativo solar y apagado nocturno (`01:00–06:00`) con ojeada de 12 s |
+| `lib/DisplayManager/` | Interfaz OLED SH1106 v3 (UTF-8 `_tf` + `WeatherIcons.h`): reproducción estilo **Hi-Fi Dial** dinámico con nombre completo en 1–2 líneas, ticker **ICY** (*marquee*), *overlays* de volumen/preset/EQ; **Standby de 3 vistas** en carrusel de 5 pasos (`Hora → Clima → Hora → Clima → Diario`), clima dual Vigo/Yecla con iconos `24×20` y cifras de `18 px` sin descriptor textual, flechas `< >` a altura variable, *pixel-shift* orbital, brillo adaptativo solar y apagado nocturno (`01:00–06:00`) con ojeada de 12 s |
 | `lib/DailyContent/` | Cliente HTTPS con `Authorization: Bearer` y `ETag` hacia `LittleFS` (`/daily.json`) para refranes, efemérides y eventos personales por fecha (`MM-DD` / `YYYY-MM-DD`) con alternancia 2:1 y 50 % |
 | `lib/WeatherService/` | Consulta HTTP única multicoordenada a Open-Meteo (`forecast_days=1`) cada 15 min (con *backoff* `30 s → 60 s → 5 min` en fallo) para **Vigo** y **Yecla**, validación estricta JSON, `is_day` real, orto/ocaso y caducidad independiente de 2 h por ciudad |
 | `lib/ConfigStorage/` | Persistencia en NVS (`Preferences`, diferida 1 s): emisora, volumen, modo EQ (`DEFAULT_EQ_MODE = 2`), array de 5 *presets*, credenciales Wi-Fi personalizadas, **emisora privada** (`PRIVATE_STATION_*` sembrada desde `include/secrets.h`) y contadores de validación post-OTA |
@@ -108,7 +110,7 @@ Librerías externas (`platformio.ini`):
 | Tecla | Acción |
 |---|---|
 | `+` / `-` | Subir / bajar volumen (`0..21`, persiste en NVS tras 1 s) |
-| `n` / `p` | Siguiente / anterior emisora en reproducción (en Standby navega entre las 4 vistas) |
+| `n` / `p` | Siguiente / anterior emisora en reproducción (en Standby navega entre las 3 vistas) |
 | `1` .. `5` | Cargar *preset* 1 .. 5 (despierta si estaba en Standby) |
 | `s` | Alternar Standby / reproducción |
 | `e` | Rotar modo de ecualización (`0`: Plana · `1`: Cálida `+4/-2/0` · `2`: Nest/Home Mini `+6/-4/+1` · `3`: Graves+ `+6/-6/+2`) con *overlay* OLED |
@@ -146,22 +148,20 @@ Para mantener la privacidad de eventos/cumpleaños sin comprometer el Pull OTA d
 
 ---
 
-## Estado actual (11/12/2026)
+## Estado actual (24/12/2026)
 
 **Funcionando y confirmado:**
-- **Electrónica completa operativa en banco de pruebas** (verificada antes de cerrar en la caja de madera): ESP32-S3 sobre base de bornas, OLED SH1106 (Hardware I2C 400 kHz), cruceta de 5 botones ya fijada al frontal 3D impreso, barra de 5 *presets* en su soporte 3D, conjunto acústico del Nest Mini 2ª Gen y fuente de 5 V / 2 A cableada en estrella con condensadores de 470 µF + 100 nF soldados en el MAX98357A.
+- **Electrónica completa Fase 2 operativa y validada en banco** (sin cambios de firmware): fuente Nest Mini `14 V / 1,1 A` (`13,7 V` en carga), *buck* `ICQUANZX` a `5,2 V` estables bajo carga en estrella hacia ESP32-S3 y `PCM5102` (`A3V3 = 3,2 V`), atenuador pasivo *fail-safe* `2×10 kΩ + 150 Ω`, amplificador `TPA3118 PBTL` (`P3 = −2,5 mV DC`), altavoz Nest Mini 2ª Gen, OLED SH1106 y los 10 botones físicos. **Sonido limpio, potente y sin siseo audible en silencio.**
 - **Audio dual-core sin bloqueos ni *pops***: tarea en Core 0 con drenaje rápido de TCP, fundidos suaves de entrada/salida, puente *thread-safe* para metadatos ICY (`StreamTitle`) hacia la UI y reconexión automática cada 2 s si cae el stream.
 - **Interfaz OLED v3 y meteorología auditada**:
-  - **Standby**: carrusel de 6 pasos (`Hora 15 s → Clima 12 s → Calendario 10 s → Hora 15 s → Clima 12 s → Diario 12 s`), navegación manual con `PREV`/`NEXT` entre las 4 vistas (flechas `< >` a altura variable, pausa de cortesía de 28 s), iconos 1-bit de contorno limpio, *pixel-shift* orbital, contraste adaptativo solar (`Día 70 / Noche 18`) y apagado nocturno (`01:00–06:00`) con ojeada de 12 s (`contraste 10`).
+  - **Standby**: carrusel de 5 pasos (`Hora 15 s → Clima 12 s → Hora 15 s → Clima 12 s → Diario 12 s`), navegación manual con `PREV`/`NEXT` entre las 3 vistas (flechas `< >` a altura variable, pausa de cortesía de 28 s), clima dual Vigo/Yecla sin texto inferior con iconos `24×20` y cifras de `18 px`, *pixel-shift* orbital, contraste adaptativo solar (`Día 70 / Noche 18`) y apagado nocturno (`01:00–06:00`) con ojeada de 12 s (`contraste 10`).
   - **Reproducción (Hi-Fi Dial)**: cabecera limpia sin `P1..P5`, nombre completo en 1–2 líneas UTF-8, dial dinámico adaptado a `stationsCount()`, estado `Conectando...`, ticker ICY con *marquee* sustituyendo al dial, contraste adaptativo (`Día 180 / Noche 60`) y *overlays* de Volumen (21 bloques), Memoria Guardada y EQ (mantener `OK` 1,5 s).
   - **Clima Open-Meteo (Vigo/Yecla)**: sin datos falsos *hardcoded*, *backoff* en fallos, validación estricta JSON, `is_day` real y caducidad independiente por ciudad.
 - **Ecosistema OTA y administración**: portal web local, AP cautivo automático a los 2 min sin Wi-Fi, *roaming* inteligente entre puntos de acceso del mismo SSID, sincronización remota de `stations.json` y `daily.json` en `LittleFS`, y Pull OTA desde GitHub con validación a los 20 s de Wi-Fi estable y *rollback* automático ante fallos.
 
 **Abierto / Pendiente:**
-1. **Techo de potencia y calidad del MAX98357A a 5 V (P2)**: Descartados en banco fuente de alimentación, ganancia `GAIN`, EQ, formato I2S y librería de audio (migrada a `pioarduino` + `ESP32-audioI2S v3.4.4`), el MAX98357A a 5 V (~2,5 W limpios en 4 Ω, sin filtro LC) se queda corto de volumen máximo para escuchar la radio por toda la casa. En valoración sustituirlo por **PCM5102A (DAC I2S) + TPA3118 PBTL mono** (o **TAS5805M**) alimentado a **12–14 V** + *buck* a 5 V.
-2. **Valorar suprimir `trimDb`:** Con la corrección del bug I2S en MP3 (P19), revisar si conviene desactivar o eliminar la atenuación `trimDb` por emisora (`stations.json` y `PRIVATE_STATION_TRIM_DB`) para recuperar margen de volumen limpio ahora que las emisoras MP3 ya no distorsionan.
-3. **Fijación de conexiones I2S y *brownout***: Pasar los 3 cables I2S (`GPIO 4/5/6`) a las bornas de tornillo de la placa de expansión para eliminar el chisporroteo detectado al mover los Dupont. Valorar reactivar el detector de *brownout* una vez estabilizado el cableado definitivo.
-4. **Ensamblaje final en la caja de madera**: Fijar el Nest Mini con las 4 bridas al frontal 3D, alojar OLED y barra de *presets* y atornillar el frontal de `165 × 136 mm` al mueble de madera.
+1. **Ensamblaje ordenado en la caja de madera:** Fijar los nuevos módulos (`buck`, `PCM5102`, `TPA3118`, cable atenuador), añadir alivio de tirón en el cable de `14 V` y cerrar la trasera de la caja.
+2. **Ajuste fino opcional post-montaje:** Probar los modos `EQ 0..3` con la caja cerrada y valorar si conviene reactivar el detector de *brownout* ahora que la alimentación de `5,2 V` es completamente estable.
 
 ---
 
@@ -265,14 +265,34 @@ Para mantener la privacidad de eventos/cumpleaños sin comprometer el Pull OTA d
   - Protegido el acceso concurrente a `m_lastAudioInfo` en `RadioApp` (`onAudioInfo` y *heartbeat* en `loop`) mediante la sección crítica `m_audioMux`.
 - **Verificación:** Compilación limpia (`esp32-s3-n16r8-ota`) sin errores ni advertencias.
 
+### P21 — Cortes y reinicios (`PANIC` / `INT_WDT`) en Radio Abuela con AAC 260 kbps [RESUELTO — 13/12/2026]
+- **Síntoma:** Al cambiar el stream privado **Radio Abuela** a **AAC ADTS 48 kHz ~260 kbps** sobre HTTPS (Tailscale Funnel + nginx), la reproducción sufría cierres prematuros de TLS, cortes de audio y reinicios (`PANIC` e `INT_WDT`), mientras el resto de emisoras (incluidas **Smooth FM** y **M80 Rádio**, también HTTPS AAC 48 kHz a 128 kbps) funcionaban estables.
+- **Diagnóstico en tiempo real:**
+  - Añadidos los campos `uptimeSec` y `resetReason` (`esp_reset_reason()`) a `/api/status` en [`WebPortal.cpp`](lib/WebPortal/WebPortal.cpp) para distinguir reinicios por software, *panic* o *watchdog* sin acceso al UART.
+  - Comparación directa en vivo entre **Smooth FM** (`128 kbps`, `bufFilled ≈ 160 KB`, estable) y **Radio Abuela** (`~260 kbps`, caídas TLS y `PANIC`/`INT_WDT`), frente al comportamiento previo estable de **Radio Abuela** en MP3 256 kbps (P19), aislando el problema al bitrate excesivo de AAC (~260 kbps) para `ESP32-audioI2S v3.4.4` (`PeriodicTask` con `AUDIO_STACK_SIZE = 3500` B).
+- **Solución:**
+  - En el servidor de **Radio Abuela**: bajado el codificador AAC a **160 kbps / 48 kHz estéreo** y expuesta la ruta `.aac`.
+  - En [`include/secrets.h`](include/secrets.h) (privado, no versionado): actualizada `PRIVATE_STATION_URL` a la ruta `.aac`.
+  - En [`lib/WebPortal/WebPortal.cpp`](lib/WebPortal/WebPortal.cpp): mantenidos `uptimeSec` y `resetReason` en `/api/status`.
+- **Verificación en vivo:** Monitorización continua en `192.168.0.30/api/status` (`up=447–466 s`, `rst=POWERON`, `heap=128004` constante, `bufFilled=65–66 KB`, `bufMin=60–65 KB`, `bitRate ≈ 164 kbps`) sin cortes, sin caídas TLS ni reinicios.
+
+### P22 — Desactivación de `trimDb`, migración a etapa de audio 14 V (`PCM5102` + `TPA3118 PBTL`) y atenuador *fail-safe* [RESUELTO — 21–24/12/2026]
+- **Desactivación de `trimDb` por OTA (21/12/2026):**
+  - Telemetría `/api/status` en `Radio Abuela` (`EQ 0`, `vol 21/21`) mostró `clipCount = 0`, `pcmPeak = 17489` (−5,5 dBFS) y `outPeak = 10132` (−10,2 dBFS) por culpa de `trimDb = -4`.
+  - Puesto `DSP_STATION_TRIM_ENABLED 0` en [`include/config.h`](include/config.h) (con guarda en [`AudioEngine.cpp`](lib/AudioEngine/AudioEngine.cpp) y [`RadioApp.cpp`](src/RadioApp.cpp) para reportar `trimDb = 0`), compilado y subido por OTA a `192.168.0.35`. Validado en vivo: `trimDb = 0`, `outPeak ≈ pcmPeak`, `bufMin = 130 KB`.
+- **Diagnóstico definitivo del hardware anterior:**
+  - Al recuperar nivel digital (`EQ 0`, `trimDb = 0`), el cargador de pared `5 V / 2 A` (4,8 V medios en ampli) provocó audio entrecortado y reinicios en todas las emisoras a volumen alto, desapareciendo al bajar el volumen a `8–10` y al alimentar con *power bank* (caída de tensión en picos de corriente).
+  - La falta de pureza del sonido se mantuvo idéntica en todas las emisoras (incluidas AAC limpias) incluso con *power bank* y a volumen bajo, confirmando el límite del `MAX98357A` sin filtro LC a 5 V.
+- **Montaje y validación Fase 2 (23–24/12/2026 — cero cambios de firmware):**
+  - **Fuente:** Adaptador original **Google Nest Mini 2ª Gen (`14 V / 1,1 A`, 15 W)** directo a borna `IN` del *buck* y derivado a `P1` del `TPA3118`.
+  - **Conversor *buck*:** **ICQUANZX DC `9–36 V → 5–5,2 V / 5 A`** síncrono (`5,22 V` en vacío, `5,2 V` estables bajo carga), salida cableada en estrella a ESP32-S3 y `PCM5102`.
+  - **DAC I2S (`PCM5102` morada):** Puentes traseros soldados tras verificar serigrafía invertida (`H1L`, `H2L`, `H4L` → centro+derecha `GND`; `H3L`/`XSMT` → centro+izquierda `A3V3`), **`SCK` → `GND`**, I2S en `GPIO 4/5/6`.
+  - **Amplificador (`TPA3118 PBTL`) + atenuador *fail-safe*:** Detectado en placa `R3 = 753` (`75 kΩ`) y `R4 = 473` (`47 kΩ`) → ganancia de fábrica **`36 dB`** (`63,1×`, `Z_in = 9 kΩ`). Para garantizar protección *fail-safe* independiente del firmware sin microsoldadura SMD, se instaló una mezcla mono + divisor pasivo *through-hole* **¼ W al 1 %** en el cable jack (`L` rojo → `10 kΩ`, `R` negro → `10 kΩ` → nodo `IN+`; **`150 Ω`** entre `IN+` e `IN−`/blanco). Atenuación `30,9 dB` → techo físico de **`3,61 W` RMS en 4 Ω** y **`≤ 0,51 A`** en el peor caso sobre los `14 V`, con `0 dB` de pérdida de rango dinámico digital.
+  - **Verificación en banco (24/12/2026):** Mediciones previas a conectar altavoz: `P1 = 13,7 V DC`, *buck* bajo carga (Standby y reproduciendo) `= 5,2 V DC`, `A3V3 = 3,2 V DC`, diferencial `P3 = −2,5 mV DC`. Con altavoz conectado: **sonido limpio, potente, sin siseo audible en silencio** y todos los botones/*presets* validados.
+
 ---
 
 ## Próximos pasos planificados
 
-1. **Valorar suprimir `trimDb`:**
-   - Probar emisoras MP3 y emisora privada con `trimDb = 0` (o `DSP_STATION_TRIM_ENABLED = 0`) para recuperar volumen neto tras la corrección del bug I2S (P19).
-2. **Mejora de potencia y calidad de sonido (etapa 12–14 V):**
-   - Valorar sustitución del MAX98357A (5 V, ~2,5 W) por **PCM5102A (DAC I2S) + TPA3118 PBTL mono** (con filtro LC real, sin cambios de firmware) o **TAS5805M** (I2S + DSP I2C), alimentado a **12–14 V** + conversor *buck* a 5 V para el ESP32-S3.
-3. **Cableado I2S firme:**
-   - Fijar `BCLK`, `LRC` y `DIN` en las bornas de tornillo de la placa de expansión para eliminar el chisporroteo por holgura de los Dupont.
-4. **Ensamblaje mecánico definitivo** en el mueble de madera con el frontal impreso de `165 × 136 mm`.
+1. **Ordenar y fijar los módulos dentro de la caja de madera:** Colocar `buck`, `PCM5102`, `TPA3118` y cableado con alivio de tirón en la entrada de `14 V`, y cerrar la tapa trasera.
+2. **Prueba final con la caja cerrada:** Evaluar modos `EQ 0..3` en su acústica definitiva y valorar si reactivar el detector de *brownout*.
