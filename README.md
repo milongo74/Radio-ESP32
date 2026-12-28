@@ -14,7 +14,7 @@ Diseñada para un uso cotidiano inmediato y fiable: arranca en modo reposo segur
 | **Audio I2S** | MAX98357A Clase D (Mono) | `BCLK=4`, `LRC=5`, `DIN=6`, `SD` al aire (sin conectar, confirmado), `GAIN` al aire (**9 dB**) |
 | **Transductor** | Cámara acústica completa Google Nest Mini (2ª Gen, 40 mm, 4 Ω) | Conectada a `OUT+`/`OUT-`; anclada al frontal con 4 bridas |
 | **Pantalla** | OLED SH1106 1.3" 128×64 I2C (4 pines) | `SDA=8`, `SCL=9` (`0x3C`, Hardware I2C 400 kHz con `U8g2` y recuperación de bus) |
-| **Cruceta (5 botones)** | Navegación y volumen (común a `GND`, `INPUT_PULLUP`) | `UP=10` (Vol+), `DOWN=11` (Vol−), `OK=12` (Standby / 1,5 s EQ / 8 s Portal WiFi), `PREV=13` / `NEXT=14` (Emisora o vistas Standby) |
+| **Cruceta (5 botones)** | Navegación y volumen (común a `GND`, `INPUT_PULLUP`) | `UP=10` (Vol+), `DOWN=11` (Vol−), `OK=12` (Standby / 8 s Portal WiFi), `PREV=13` / `NEXT=14` (Emisora o vistas Standby) |
 | **Presets (5 botones)** | Memorias directas 1–5 (común a `GND`, `INPUT_PULLUP`) | `P1=7`, `P2=15`, `P3=16`, `P4=17`, `P5=18` (corta: cargar / >2 s: guardar; todo en lateral `J1`) |
 | **Chasis y Soportes** | Caja de madera + frontal y soportes impresos en PLA | Frontal `165 × 136 × 3 mm` y generadores paramétricos en `hardware/` |
 | **Alimentación** | Fuente 5 V / 2 A cableada **en estrella** | Ramal directo al MAX98357A (**470 µF + 100 nF** soldados en `VIN–GND`) y ramal independiente al ESP32-S3 |
@@ -25,10 +25,10 @@ Diseñada para un uso cotidiano inmediato y fiable: arranca en modo reposo segur
 
 ## Características Principales
 
-* **Motor de Audio Aislado (Dual-Core) + DSP de Volumen Limpio**: Decodificación MP3, AAC (incl. HE-AAC/SBR), FLAC, Opus, Vorbis y HLS (`m3u8`) con `ESP32-audioI2S` 3.4.4 sobre `i2s_std`, apoyada en 8 MB de PSRAM Octal. La red y la cola de comandos corren en una tarea FreeRTOS en Core 0 (con volumen atómico *último gana*), mientras el decodificador y la salida I2S se aíslan en Core 1 (`setAudioTaskCore(1)`). Incluye cadena DSP por muestra en `audio_process_i2s` (paso alto 1 polo a 90 Hz adaptado a la frecuencia nativa del stream, atenuación opcional `trimDb` por emisora en `stations.json`, *soft clipper* a ~−1 dBFS y modos EQ 1–3 sustractivos sin realces, todo activable por flags en `include/config.h`), transiciones *anti-pop* y autorreconexión ante cortes de CDN.
+* **Motor de Audio Aislado (Dual-Core) + DSP de Volumen Limpio**: Decodificación MP3, AAC (incl. HE-AAC/SBR), FLAC, Opus, Vorbis y HLS (`m3u8`) con `ESP32-audioI2S` 3.4.4 sobre `i2s_std`, apoyada en 8 MB de PSRAM Octal. La red y la cola de comandos corren en una tarea FreeRTOS en Core 0 (con volumen atómico *último gana*), mientras el decodificador y la salida I2S se aíslan en Core 1 (`setAudioTaskCore(1)`). Incluye cadena DSP por muestra en `audio_process_i2s` (paso alto 1 polo a 90 Hz adaptado a la frecuencia nativa del stream, atenuación opcional `trimDb` por emisora en `stations.json`, *soft clipper* a ~−1 dBFS y ecualización fija en modo plano 0/0/0 dB), transiciones *anti-pop* y autorreconexión ante cortes de CDN.
 * **5 Memorias Físicas (*Presets*)**: Pulsación corta para sintonizar al instante (incluso despertando desde Standby); pulsación larga (> 2 s) para memorizar la emisora actual con confirmación en pantalla OLED.
 * **Interfaz OLED v3 (UTF-8 completo) con Protección Anti-*Burn-in***:
-  * **En reproducción (Estilo Hi-Fi Dial)**: Cabecera limpia (`▶ n/N` + hora local o alerta `Sin Wi-Fi`), **nombre completo de emisora garantizado** en 1–2 líneas balanceadas (`_tf` UTF-8), **dial dinámico** adaptado al catálogo de emisoras, estado `Conectando...`, **ticker ICY** con *marquee* sustituyendo al dial cuando el stream envía canción/programa, y *overlays* Hi-Fi de Volumen (21 bloques), Memoria Guardada y Ecualizador (manteniendo `OK` 1,5 s).
+  * **En reproducción (Estilo Hi-Fi Dial)**: Cabecera limpia (`▶ n/N` + hora local o alerta `Sin Wi-Fi`), **nombre completo de emisora garantizado** en 1–2 líneas balanceadas (`_tf` UTF-8), **dial dinámico** adaptado al catálogo de emisoras, estado `Conectando...`, **ticker ICY** con *marquee* sustituyendo al dial cuando el stream envía canción/programa, y *overlays* Hi-Fi de Volumen (21 bloques) y Memoria Guardada.
   * **En reposo (Standby)**: Carrusel automático de **5 pasos** (`Hora → Clima → Hora → Clima → Diario`) navegable manualmente con `PREV`/`NEXT` entre las 3 vistas (flechas `< >` a altura variable por pantalla y pausa de cortesía de 28 s), vista dual **Vigo / Yecla** limpia con iconos 1-bit `24×20` y temperaturas grandes de `18 px`, tarjeta diaria de refranes/efemérides/eventos (`daily.json`), *pixel-shift* orbital, **contraste adaptativo solar** y **apagado nocturno** (`01:00–06:00`) con **ojeada de 12 s** al pulsar la cruceta sin encender el audio.
 * **Wi-Fi con *Roaming* Inteligente y Portal de Rescate**: Escaneo multicanal para fijar el nodo (BSSID) con mejor RSSI, migración automática si la señal cae de `-63 dBm` y punto de acceso cautivo (`Radio-Config`) si no hay red tras 2 minutos o al mantener `OK` durante 8 segundos.
 * **Gestión Remota Cero Mantenimiento**:
@@ -49,11 +49,11 @@ src/
   main.cpp                  → Punto de entrada y diagnóstico de motivo de reset
   RadioApp.{h,cpp}          → Orquestador principal (Wi-Fi, roaming, UI, audio, OTA, comandos serie)
 lib/
-  AudioEngine/              → Tarea FreeRTOS de red/cola en Core 0 (volumen atómico), anti-pop, EQ sustractiva y DSP I2S (HPF 90 Hz, trimDb, soft clipper) en Core 1
-  ConfigStorage/            → Persistencia en NVS (emisora, volumen, EQ, 5 presets, Wi-Fi, emisora privada, flags OTA)
+  AudioEngine/              → Tarea FreeRTOS de red/cola en Core 0 (volumen atómico), anti-pop, EQ fija plana (0/0/0 dB) y DSP I2S (HPF 90 Hz, trimDb, soft clipper) en Core 1
+  ConfigStorage/            → Persistencia en NVS (emisora, volumen, 5 presets, Wi-Fi, emisora privada, flags OTA)
   DailyContent/             → Cliente HTTPS con ETag/Bearer y caché LittleFS para daily.json (eventos/refranes)
   DisplayManager/           → Interfaz OLED SH1106 v3 (Standby 3 vistas, Reproducción Hi-Fi Dial/ICY, WeatherIcons.h)
-  InputController/          → Lectura de 10 botones con debounce, repetición continua y doble pulsación larga (OK)
+  InputController/          → Lectura de 10 botones con debounce, retardo de repetición y cooldown independientes por botón
   RemoteOta/                → Cliente HTTPS Pull OTA contra GitHub Releases y control de rollback
   Stations/                 → Gestor de emisoras en LittleFS (/stations.json), sincronización remota e inyección de emisora privada
   WeatherService/           → Cliente Open-Meteo (Vigo y Yecla, is_day, backoff en fallo, caducidad independiente)

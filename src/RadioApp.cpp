@@ -30,7 +30,6 @@ void RadioApp::setup() {
     m_daily.begin();
 
     m_audio.begin();
-    applyEqMode(m_config.eqMode());
     m_audio.setStateHandler([this](AudioEngine::State st) { onAudioEvent(st); });
     m_audio.setInfoHandler([this](uint8_t ev, const char* msg) { onAudioInfo(ev, msg); });
 
@@ -163,12 +162,6 @@ void RadioApp::setupWebPortal() {
     cbs.onRequestStationsSync = [this]() {
         m_pendingStationsSync = true;
     };
-    cbs.onSetEqMode = [this](uint8_t mode) {
-        applyEqMode(mode);
-    };
-    cbs.getEqMode = [this]() -> uint8_t {
-        return m_eqMode;
-    };
     cbs.getSampleRate = [this]() -> uint32_t {
         return m_audio.sampleRate();
     };
@@ -185,7 +178,11 @@ void RadioApp::setupWebPortal() {
         d.outPeak    = m_audio.dbgOutPeak();
         d.clipCount  = m_audio.dbgClipCount();
         d.volume     = m_audio.volume();
+#if DSP_STATION_TRIM_ENABLED
         d.trimDb     = stationGet(m_config.station()).trimDb;
+#else
+        d.trimDb     = 0;
+#endif
         d.logCount   = m_audio.dbgCopyLog(d.log, 10);
     };
     cbs.onWebOtaStart = [this]() {
@@ -656,11 +653,6 @@ void RadioApp::onInputEvent(InputController::Event ev) {
             m_audio.stop();
             break;
 
-        case InputController::Event::EqCycle:
-            applyEqMode((m_eqMode + 1) % 4);
-            m_display.showEqOverlay(m_eqMode);
-            break;
-
         case InputController::Event::PrevStation:
             changeStation(-1);
             break;
@@ -786,9 +778,6 @@ void RadioApp::handleSerialCmd(char c) {
         runRemoteDailySync();
     } else if (c == 'w' || c == 'W') {
         onInputEvent(InputController::Event::RescuePortal);
-    } else if (c == 'e' || c == 'E') {
-        applyEqMode((m_eqMode + 1) % 4);
-        if (!m_standby) m_display.showEqOverlay(m_eqMode);
     } else if (c == 'r' || c == 'R') {
         Serial.println("[cmd] Reiniciando...");
         delay(100);
@@ -848,42 +837,4 @@ void RadioApp::syncVolume() {
     if (vol > DSP_VOLUME_CEILING_STEP) vol = DSP_VOLUME_CEILING_STEP;
 #endif
     m_audio.setVolume(vol);
-}
-
-void RadioApp::applyEqMode(uint8_t mode) {
-    m_eqMode = mode % 4;
-    m_config.setEqMode(m_eqMode);
-    switch (m_eqMode) {
-        case 0:
-            Serial.println("[cmd] EQ 0: Plana (OFF)");
-            m_audio.setTone(0, 0, 0);
-            break;
-        case 1:
-#if DSP_SUBTRACTIVE_EQ_ENABLED
-            Serial.println("[cmd] EQ 1: Calida sustractiva (0 / -5 / -10 dB)");
-            m_audio.setTone(0, -5, -10);
-#else
-            Serial.println("[cmd] EQ 1: Calida suave (+4 / -2 / 0 dB)");
-            m_audio.setTone(4, -2, 0);
-#endif
-            break;
-        case 2:
-#if DSP_SUBTRACTIVE_EQ_ENABLED
-            Serial.println("[cmd] EQ 2: Home Mini sustractiva (0 / -8 / -3 dB)");
-            m_audio.setTone(0, -8, -3);
-#else
-            Serial.println("[cmd] EQ 2: Home Mini (+6 / -4 / +1 dB)");
-            m_audio.setTone(6, -4, 1);
-#endif
-            break;
-        case 3:
-#if DSP_SUBTRACTIVE_EQ_ENABLED
-            Serial.println("[cmd] EQ 3: Voz clara sustractiva (-10 / 0 / -3 dB)");
-            m_audio.setTone(-10, 0, -3);
-#else
-            Serial.println("[cmd] EQ 3: Graves fuerte (+6 / -6 / +2 dB)");
-            m_audio.setTone(6, -6, 2);
-#endif
-            break;
-    }
 }

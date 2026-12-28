@@ -3,6 +3,7 @@
 #include <ArduinoJson.h>
 #include <Update.h>
 #include <WiFi.h>
+#include <esp_system.h>
 
 #include "../../include/config.h"
 #include "Stations.h"
@@ -55,13 +56,6 @@ static const char INDEX_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       <button onclick="post('/api/check-ota','Buscando actualización en GitHub...')">Buscar OTA</button>
       <button class="sec" onclick="post('/api/sync-stations','Sincronizando emisoras...')">Actualizar emisoras</button>
     </div>
-    <label for="eqSel">Ecualización (EQ)</label>
-    <select id="eqSel" onchange="setEq(this.value)">
-      <option value="0">EQ 0: Plana (0 / 0 / 0 dB — OFF)</option>
-      <option value="1">EQ 1: Cálida (0 / -5 / -10 dB)</option>
-      <option value="2">EQ 2: Home Mini (0 / -8 / -3 dB)</option>
-      <option value="3">EQ 3: Voz clara (-10 / 0 / -3 dB)</option>
-    </select>
     <div class="msg" id="stMsg"></div>
   </div>
 
@@ -105,9 +99,6 @@ function loadStatus(){
     document.getElementById('sr').textContent=d.sampleRate?(d.sampleRate+' Hz'):'Detenido';
     document.getElementById('stcnt').textContent=d.stationCount+(d.stationsRemote?' (remota)':' (base)');
     document.getElementById('ota').textContent=d.otaStatus;
-    if(typeof d.eqMode==='number'){
-      document.getElementById('eqSel').value=String(d.eqMode);
-    }
     if(!document.getElementById('ssid').value && d.savedSsid){
       document.getElementById('ssid').value=d.savedSsid;
     }
@@ -119,13 +110,6 @@ function post(url, info){
     showMsg('stMsg', t, true);
     setTimeout(loadStatus, 2500);
   }).catch(()=>showMsg('stMsg','Error de comunicación',false));
-}
-function setEq(mode){
-  var fd=new URLSearchParams();
-  fd.append('mode', mode);
-  fetch('/api/eq',{method:'POST',body:fd}).then(r=>r.text()).then(t=>{
-    showMsg('stMsg', t, true);
-  }).catch(()=>showMsg('stMsg','Error cambiando EQ',false));
 }
 function scanWifi(){
   var btn=document.getElementById('scanBtn');
@@ -217,7 +201,6 @@ void WebPortal::begin(ConfigStorage* cfg, const Callbacks& cbs) {
     m_server.on("/api/wifi/reset", HTTP_POST, [this]() { handleResetWifi(); });
     m_server.on("/api/check-ota", HTTP_POST, [this]() { handleCheckOta(); });
     m_server.on("/api/sync-stations", HTTP_POST, [this]() { handleSyncStations(); });
-    m_server.on("/api/eq", HTTP_POST, [this]() { handleSetEq(); });
     m_server.on("/api/reboot", HTTP_POST, [this]() { handleReboot(); });
     m_server.on("/api/upload", HTTP_POST,
                 [this]() { handleUploadFinish(); },
@@ -283,9 +266,25 @@ void WebPortal::handleRoot() {
     m_server.send_P(200, "text/html; charset=utf-8", INDEX_HTML);
 }
 
+static const char* resetReasonStr(esp_reset_reason_t r) {
+    switch (r) {
+        case ESP_RST_POWERON:  return "POWERON";
+        case ESP_RST_SW:       return "SW";
+        case ESP_RST_PANIC:    return "PANIC";
+        case ESP_RST_INT_WDT:  return "INT_WDT";
+        case ESP_RST_TASK_WDT: return "TASK_WDT";
+        case ESP_RST_WDT:      return "WDT";
+        case ESP_RST_BROWNOUT: return "BROWNOUT";
+        case ESP_RST_DEEPSLEEP:return "DEEPSLEEP";
+        default:               return "OTHER";
+    }
+}
+
 void WebPortal::handleStatus() {
     JsonDocument doc;
     doc["version"]        = FW_VERSION;
+    doc["uptimeSec"]      = (uint32_t)(millis() / 1000UL);
+    doc["resetReason"]    = resetReasonStr(esp_reset_reason());
     doc["wifiConnected"]  = WiFi.isConnected();
     doc["ssid"]           = WiFi.isConnected() ? WiFi.SSID() : String("");
     doc["savedSsid"]      = m_cfg ? String(m_cfg->wifiSsid()) : String("");
@@ -296,7 +295,6 @@ void WebPortal::handleStatus() {
     doc["stationCount"]   = stationsCount();
     doc["stationsRemote"] = stationsLoadedFromFs();
     doc["otaStatus"]      = m_cbs.getLastOtaStatus ? m_cbs.getLastOtaStatus() : "-";
-    doc["eqMode"]         = m_cbs.getEqMode ? (int)m_cbs.getEqMode() : 2;
     doc["sampleRate"]     = m_cbs.getSampleRate ? (uint32_t)m_cbs.getSampleRate() : 0;
     doc["freeHeap"]       = (uint32_t)ESP.getFreeHeap();
     if (m_cbs.getAudioDiag) {
@@ -408,31 +406,6 @@ void WebPortal::handleSyncStations() {
     if (m_cbs.onRequestStationsSync) {
         m_cbs.onRequestStationsSync();
     }
-}
-
-void WebPortal::handleSetEq() {
-    if (!m_server.hasArg("mode")) {
-        m_server.send(400, "text/plain; charset=utf-8", "Falta parámetro mode");
-        return;
-    }
-    int mode = m_server.arg("mode").toInt();
-    if (mode < 0 || mode > 3) mode = 0;
-    if (m_cbs.onSetEqMode) {
-        m_cbs.onSetEqMode((uint8_t)mode);
-    }
-    static const char* kNames[4] = {
-        "EQ 0: Plana (OFF)",
-#if DSP_SUBTRACTIVE_EQ_ENABLED
-        "EQ 1: Cálida (0 / -5 / -10 dB)",
-        "EQ 2: Home Mini (0 / -8 / -3 dB)",
-        "EQ 3: Voz clara (-10 / 0 / -3 dB)"
-#else
-        "EQ 1: Cálida suave (+4 / -2 / 0 dB)",
-        "EQ 2: Home Mini (+6 / -4 / +1 dB)",
-        "EQ 3: Graves fuerte (+6 / -6 / +2 dB)"
-#endif
-    };
-    m_server.send(200, "text/plain; charset=utf-8", String("Aplicada ") + kNames[mode]);
 }
 
 void WebPortal::handleReboot() {

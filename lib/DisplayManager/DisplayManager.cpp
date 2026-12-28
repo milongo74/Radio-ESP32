@@ -100,11 +100,6 @@ static const uint8_t ICON_STAR_7X7[] PROGMEM = {
     0x08, 0x08, 0x7F, 0x3E, 0x1C, 0x36, 0x22
 };
 
-// Icono pequeño de ecualizador (8x8 XBM LSB-first)
-static const uint8_t ICON_EQ_8X8[] PROGMEM = {
-    0x08, 0x48, 0x49, 0x49, 0x6B, 0x6B, 0x6B, 0x00
-};
-
 } // namespace
 
 void DisplayManager::begin() {
@@ -183,13 +178,6 @@ void DisplayManager::showPresetSaved(uint8_t presetNum, const char* stationName)
     m_overlay = Overlay::PresetSaved;
     m_overlayValue = presetNum;
     m_overlayUntil = millis() + 2000;
-    m_dirty = true;
-}
-
-void DisplayManager::showEqOverlay(uint8_t eqMode) {
-    m_overlay = Overlay::EqMode;
-    m_overlayValue = eqMode % 4;
-    m_overlayUntil = millis() + EQ_OVERLAY_MS;
     m_dirty = true;
 }
 
@@ -739,11 +727,6 @@ void DisplayManager::drawPlayback(uint32_t nowMs) {
         m_disp.sendBuffer();
         return;
     }
-    if (m_overlay == Overlay::EqMode) {
-        drawEqOverlayView(m_overlayValue);
-        m_disp.sendBuffer();
-        return;
-    }
 
     struct tm ti;
     bool hasTime = getLocalTime(&ti, 0);
@@ -973,41 +956,6 @@ void DisplayManager::drawPresetSavedOverlay(uint8_t presetNum) {
 
     // Nombre completo de la emisora sin truncar
     drawStationNameBalanced(m_stationName, 19, 60, 118);
-}
-
-void DisplayManager::drawEqOverlayView(uint8_t eqMode) {
-    m_disp.drawXBMP(3, 2, 8, 8, ICON_EQ_8X8);
-    m_disp.setFont(u8g2_font_6x12_tf);
-    m_disp.drawStr(14, 10, "ECUALIZADOR");
-    m_disp.drawHLine(0, 13, 128);
-
-#if DSP_SUBTRACTIVE_EQ_ENABLED
-    static const char* const EQ_NAMES[4] = {"0| Plana", "1| Cálida", "2| Nest", "3| Voz"};
-#else
-    static const char* const EQ_NAMES[4] = {"0| Plana", "1| Cálida", "2| Nest", "3| Graves+"};
-#endif
-
-    m_disp.setFont(u8g2_font_6x12_tf);
-    for (uint8_t i = 0; i < 4; ++i) {
-        int16_t col = i % 2;
-        int16_t row = i / 2;
-        int16_t x = 3 + col * 62;
-        int16_t y = 18 + row * 23;
-        int16_t w = 59;
-        int16_t h = 19;
-
-        if (i == eqMode) {
-            m_disp.drawBox(x, y, w, h);
-            m_disp.setDrawColor(0);
-            int16_t tw = m_disp.getUTF8Width(EQ_NAMES[i]);
-            m_disp.drawUTF8(x + (w - tw) / 2, y + 13, EQ_NAMES[i]);
-            m_disp.setDrawColor(1);
-        } else {
-            m_disp.drawFrame(x, y, w, h);
-            int16_t tw = m_disp.getUTF8Width(EQ_NAMES[i]);
-            m_disp.drawUTF8(x + (w - tw) / 2, y + 13, EQ_NAMES[i]);
-        }
-    }
 }
 
 // =========================================================================

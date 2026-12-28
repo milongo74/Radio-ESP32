@@ -27,7 +27,6 @@ public:
     void wake();
     void showVolume(uint8_t vol);
     void showPresetSaved(uint8_t presetNum, const char* stationName);
-    void showEqOverlay(uint8_t eqMode);
 
     void standbyNavigate(int8_t delta);
     void triggerNightPeek();
@@ -48,7 +47,6 @@ private:
         None,
         Volume,
         PresetSaved,
-        EqMode,
     };
 
     enum class StandbyView : uint8_t {
@@ -138,7 +136,6 @@ private:
     void drawIcyTicker(uint32_t nowMs);
     void drawVolumeOverlay(uint8_t vol);
     void drawPresetSavedOverlay(uint8_t presetNum);
-    void drawEqOverlayView(uint8_t eqMode);
 
     // Weather icons & utilities
     void drawWeatherIcon24(int16_t x, int16_t y, uint8_t condition, bool isNight);

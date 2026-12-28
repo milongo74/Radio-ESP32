@@ -148,20 +148,20 @@ Para mantener la privacidad de eventos/cumpleaños sin comprometer el Pull OTA d
 
 ---
 
-## Estado actual (24/12/2026)
+## Estado actual (28/12/2026)
 
 **Funcionando y confirmado:**
 - **Electrónica completa Fase 2 operativa y validada en banco** (sin cambios de firmware): fuente Nest Mini `14 V / 1,1 A` (`13,7 V` en carga), *buck* `ICQUANZX` a `5,2 V` estables bajo carga en estrella hacia ESP32-S3 y `PCM5102` (`A3V3 = 3,2 V`), atenuador pasivo *fail-safe* `2×10 kΩ + 150 Ω`, amplificador `TPA3118 PBTL` (`P3 = −2,5 mV DC`), altavoz Nest Mini 2ª Gen, OLED SH1106 y los 10 botones físicos. **Sonido limpio, potente y sin siseo audible en silencio.**
 - **Audio dual-core sin bloqueos ni *pops***: tarea en Core 0 con drenaje rápido de TCP, fundidos suaves de entrada/salida, puente *thread-safe* para metadatos ICY (`StreamTitle`) hacia la UI y reconexión automática cada 2 s si cae el stream.
 - **Interfaz OLED v3 y meteorología auditada**:
   - **Standby**: carrusel de 5 pasos (`Hora 15 s → Clima 12 s → Hora 15 s → Clima 12 s → Diario 12 s`), navegación manual con `PREV`/`NEXT` entre las 3 vistas (flechas `< >` a altura variable, pausa de cortesía de 28 s), clima dual Vigo/Yecla sin texto inferior con iconos `24×20` y cifras de `18 px`, *pixel-shift* orbital, contraste adaptativo solar (`Día 70 / Noche 18`) y apagado nocturno (`01:00–06:00`) con ojeada de 12 s (`contraste 10`).
-  - **Reproducción (Hi-Fi Dial)**: cabecera limpia sin `P1..P5`, nombre completo en 1–2 líneas UTF-8, dial dinámico adaptado a `stationsCount()`, estado `Conectando...`, ticker ICY con *marquee* sustituyendo al dial, contraste adaptativo (`Día 180 / Noche 60`) y *overlays* de Volumen (21 bloques), Memoria Guardada y EQ (mantener `OK` 1,5 s).
+  - **Reproducción (Hi-Fi Dial)**: cabecera limpia sin `P1..P5`, nombre completo en 1–2 líneas UTF-8, dial dinámico adaptado a `stationsCount()`, estado `Conectando...`, ticker ICY con *marquee* sustituyendo al dial, contraste adaptativo (`Día 180 / Noche 60`) y *overlays* de Volumen (21 bloques) y Memoria Guardada.
   - **Clima Open-Meteo (Vigo/Yecla)**: sin datos falsos *hardcoded*, *backoff* en fallos, validación estricta JSON, `is_day` real y caducidad independiente por ciudad.
 - **Ecosistema OTA y administración**: portal web local, AP cautivo automático a los 2 min sin Wi-Fi, *roaming* inteligente entre puntos de acceso del mismo SSID, sincronización remota de `stations.json` y `daily.json` en `LittleFS`, y Pull OTA desde GitHub con validación a los 20 s de Wi-Fi estable y *rollback* automático ante fallos.
 
 **Abierto / Pendiente:**
 1. **Ensamblaje ordenado en la caja de madera:** Fijar los nuevos módulos (`buck`, `PCM5102`, `TPA3118`, cable atenuador), añadir alivio de tirón en el cable de `14 V` y cerrar la trasera de la caja.
-2. **Ajuste fino opcional post-montaje:** Probar los modos `EQ 0..3` con la caja cerrada y valorar si conviene reactivar el detector de *brownout* ahora que la alimentación de `5,2 V` es completamente estable.
+2. **Ajuste fino opcional post-montaje:** Valorar si conviene reactivar el detector de *brownout* ahora que la alimentación de `5,2 V` es completamente estable.
 
 ---
 
@@ -290,9 +290,15 @@ Para mantener la privacidad de eventos/cumpleaños sin comprometer el Pull OTA d
   - **Amplificador (`TPA3118 PBTL`) + atenuador *fail-safe*:** Detectado en placa `R3 = 753` (`75 kΩ`) y `R4 = 473` (`47 kΩ`) → ganancia de fábrica **`36 dB`** (`63,1×`, `Z_in = 9 kΩ`). Para garantizar protección *fail-safe* independiente del firmware sin microsoldadura SMD, se instaló una mezcla mono + divisor pasivo *through-hole* **¼ W al 1 %** en el cable jack (`L` rojo → `10 kΩ`, `R` negro → `10 kΩ` → nodo `IN+`; **`150 Ω`** entre `IN+` e `IN−`/blanco). Atenuación `30,9 dB` → techo físico de **`3,61 W` RMS en 4 Ω** y **`≤ 0,51 A`** en el peor caso sobre los `14 V`, con `0 dB` de pérdida de rango dinámico digital.
   - **Verificación en banco (24/12/2026):** Mediciones previas a conectar altavoz: `P1 = 13,7 V DC`, *buck* bajo carga (Standby y reproduciendo) `= 5,2 V DC`, `A3V3 = 3,2 V DC`, diferencial `P3 = −2,5 mV DC`. Con altavoz conectado: **sonido limpio, potente, sin siseo audible en silencio** y todos los botones/*presets* validados.
 
+### P23 — EQ fija en modo plano y ajuste de sensibilidad de botones [RESUELTO — 28/12/2026]
+- **Ecualización fija en plano (`0/0/0 dB`):** Con la etapa Fase 2 (`PCM5102` + `TPA3118`) la respuesta plana suena equilibrada sin necesidad de ecualizador. Se fija `m_audio->setTone(0, 0, 0)` en [`AudioEngine.cpp`](lib/AudioEngine/AudioEngine.cpp) y se elimina la opción de cambiar EQ del firmware (pulsación media de `OK`, *overlay* OLED, selector `/api/eq` del portal web, persistencia `eq_mode` en NVS y comando serie `e`).
+- **Prevención de dobles disparos en `PREV`/`NEXT` y `OK` (Power):**
+  - *Causa:* `PREV`/`NEXT` compartían `BTN_REPEAT_DELAY_MS = 180 ms` con el volumen y `BTN_DEBOUNCE_MS = 30 ms` sin *cooldown* post-evento, provocando dobles saltos de emisora en pulsaciones pausadas y rebotes al soltar `OK`.
+  - *Solución ([`config.h`](include/config.h), [`InputController.cpp`](lib/InputController/InputController.cpp)):* Parámetros independientes por botón: **Volumen (`UP`/`DOWN`)** intacto (`30 ms` debounce, `180 ms` retardo, `45 ms` repetición, `0 ms` cooldown); **Emisoras (`PREV`/`NEXT`)** con `55 ms` debounce, `750 ms` retardo de repetición y `350 ms` cooldown; **Power (`OK`)** con `60 ms` debounce y `800 ms` cooldown; **Presets (`P1`–`P5`)** con `55 ms` debounce y `350 ms` cooldown.
+
 ---
 
 ## Próximos pasos planificados
 
 1. **Ordenar y fijar los módulos dentro de la caja de madera:** Colocar `buck`, `PCM5102`, `TPA3118` y cableado con alivio de tirón en la entrada de `14 V`, y cerrar la tapa trasera.
-2. **Prueba final con la caja cerrada:** Evaluar modos `EQ 0..3` en su acústica definitiva y valorar si reactivar el detector de *brownout*.
+2. **Prueba final con la caja cerrada:** Valorar si conviene reactivar el detector de *brownout* ahora que la alimentación de `5,2 V` es completamente estable.

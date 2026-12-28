@@ -19,7 +19,6 @@ Guía rápida de uso para el día a día.
 | **`OK`** (centro) — *pulsación corta* | Poner en reposo (apagar sonido) | Encender la radio (última emisora) |
 | **`▲` / `▼`** (arriba / abajo) | Subir / bajar volumen *(mantener para ajuste rápido)* | Encender la pantalla brevemente (de noche) |
 | **`◀` / `▶`** (izquierda / derecha) | Emisora anterior / siguiente *(mantener para avanzar)* | Cambiar manualmente la vista en pantalla (reloj, tiempo, calendario…) |
-| **`OK`** — *mantener 1,5 s* | Cambiar el modo de sonido / ecualización (**EQ**) | — |
 | **`OK`** — *mantener 8 s* | Abrir o cerrar el **portal de configuración Wi-Fi** | Abrir o cerrar el **portal de configuración Wi-Fi** |
 
 ---
@@ -55,7 +54,6 @@ Cuando la radio ya está conectada al Wi-Fi de casa, puedes abrir desde cualquie
 
 Desde esta página puedes:
 * Ver el estado de la conexión, la emisora actual y la versión.
-* Cambiar la **ecualización (EQ)** en tiempo real.
 * Actualizar la lista de emisoras o comprobar si hay actualizaciones.
 * Cambiar la red Wi-Fi o reiniciar la radio.
 

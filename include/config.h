@@ -38,7 +38,6 @@
 #define VOLUME_STEPS  21
 #define DEFAULT_VOLUME 8
 #define DEFAULT_STATION 0
-#define DEFAULT_EQ_MODE 2
 
 #define NVS_WRITE_DELAY_MS 1000
 #define VOLUME_OVERLAY_MS 2000
@@ -53,9 +52,7 @@
 #define DSP_HIGHPASS_FC_HZ          90     // paso alto suave de 1 polo; quita excursion sin adelgazar voces
 #define DSP_FALLBACK_SAMPLE_RATE_HZ 44100  // solo si aun no se conoce la frecuencia del stream (SR_48K no activo en 3.4.4)
 
-// EQ0 arranca plana (0/0/0). La EQ sustractiva vive en los modos EQ 1-3 de RadioApp,
-// reescritos sin realces; no se aplica ningun corte global por defecto.
-#define DSP_SUBTRACTIVE_EQ_ENABLED  1   // habilita los modos EQ 1-3 sustractivos
+// Ecualizacion fija en modo plano (0/0/0 dB) en AudioEngine::begin().
 
 #define DSP_STATION_TRIM_ENABLED    0
 #define DSP_STATION_TRIM_MIN_DB     (-9)   // "trimDb" opcional por emisora en stations.json
@@ -66,13 +63,17 @@
 #define DSP_PEAK_CEILING_ENABLED    1
 #define DSP_PEAK_CEILING_Q15        29204  // ~-1 dBFS, rodilla suave por encima
 
-// ---- Pulsación continua / auto-repetición de botones ----
-#define BTN_DEBOUNCE_MS            30    // Antirrebote real de contacto (ms)
-#define BTN_REPEAT_DELAY_MS        180   // Tiempo de pulsación para iniciar repetición continua (ms)
+// ---- Pulsación continua / antirrebote / cooldown de botones ----
+#define BTN_DEBOUNCE_VOL_MS        30    // Antirrebote rápido para volumen (UP/DOWN)
+#define BTN_DEBOUNCE_NAV_MS        55    // Antirrebote reforzado para emisoras (PREV/NEXT) y presets
+#define BTN_DEBOUNCE_POWER_MS      60    // Antirrebote reforzado para botón Power (OK)
+#define BTN_REPEAT_DELAY_VOL_MS    180   // Retardo inicial de repetición continua para volumen (ms)
+#define BTN_REPEAT_DELAY_STATION_MS 750  // Retardo largo para evitar dobles saltos en PREV/NEXT (ms)
 #define BTN_REPEAT_RATE_VOL_MS     45    // Intervalo de repetición de volumen (~22 pasos/s, 0..21 en <1 s)
 #define BTN_REPEAT_RATE_STATION_MS 500   // Intervalo de repetición de emisora (2 emisoras/s)
+#define BTN_COOLDOWN_STATION_MS    350   // Tiempo muerto tras cambio de emisora/preset (ms)
+#define BTN_COOLDOWN_POWER_MS      800   // Tiempo muerto tras pulsar Power/OK (ms)
 #define BTN_LONG_PRESS_MS          2000  // Tiempo de pulsación larga para memorizar preset (ms)
-#define BTN_EQ_HOLD_MS             1500  // Mantener OK 1.5s en reproducción para cambiar EQ
 #define BTN_RESCUE_HOLD_MS         8000  // Mantener OK 8s para abrir/cerrar portal WiFi de rescate
 
 // ---- OTA local y remoto (GitHub Releases + stations.json + daily.json privado) ----
@@ -105,7 +106,6 @@
 #define STANDBY_DUR_DAILY_MS       12000UL
 #define STANDBY_MANUAL_HOLD_MS     28000UL  // Pausa de cortesía tras pulsar PREV/NEXT en Standby
 #define STANDBY_NIGHT_PEEK_MS      12000UL  // Ojeada nocturna 01:00-06:00 sin despertar audio
-#define EQ_OVERLAY_MS              2200UL
 
 // ---- Seguridad Rollback OTA y Portal de Rescate ----
 #define OTA_STABLE_CONFIRM_MS      (20UL * 1000UL)             // 20 s conectado a WiFi para confirmar OTA

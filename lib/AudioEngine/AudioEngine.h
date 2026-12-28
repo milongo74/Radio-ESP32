@@ -23,7 +23,6 @@ public:
     void play(const char* url);
     void stop();
     void setVolume(uint8_t vol);
-    void setTone(int8_t low, int8_t mid, int8_t high);
     void setStationTrimDb(int8_t trimDb);  // solo atenuacion, ver DSP_STATION_TRIM_*
 
     uint8_t volume()        { return m_targetVol.load(std::memory_order_relaxed); }

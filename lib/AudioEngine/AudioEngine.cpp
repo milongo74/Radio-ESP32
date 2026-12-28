@@ -15,15 +15,11 @@ AudioEngine* AudioEngine::instance() { return s_instance; }
 
 enum : uint8_t {
     CMD_CONNECT = 1,
-    CMD_STOP,
-    CMD_SET_TONE
+    CMD_STOP
 };
 
 struct AudioMsg {
     uint8_t cmd;
-    int8_t  toneLow;
-    int8_t  toneMid;
-    int8_t  toneHigh;
     char    url[256];
 };
 
@@ -173,6 +169,7 @@ void AudioEngine::begin() {
     m_audio->setPinout(PIN_I2S_BCLK, PIN_I2S_LRC, PIN_I2S_DOUT);
     m_audio->setAudioTaskCore(1); // Decodificador/I2S en Core 1 (aislado del Wi-Fi en Core 0)
     m_audio->forceMono(true);
+    m_audio->setTone(0, 0, 0); // EQ fija en modo plano
     m_audio->setVolumeSteps(VOLUME_STEPS);
     m_targetVol.store(DEFAULT_VOLUME, std::memory_order_relaxed);
     m_currentVol = 0;
@@ -223,6 +220,9 @@ void AudioEngine::performFadeOut() {
 void AudioEngine::taskLoop() {
     AudioMsg msg;
     uint32_t lastReconnectAttemptMs = 0;
+    uint32_t lastSampleCount = s_dbgSamples.load(std::memory_order_relaxed);
+    uint32_t lastAudioProgressMs = millis();
+    bool     hasProducedSamples = false;
 
     for (;;) {
         TickType_t waitTicks = portMAX_DELAY;
@@ -262,6 +262,9 @@ void AudioEngine::taskLoop() {
                     m_audio->connecttohost(m_url);
                     m_runningCache.store(true, std::memory_order_relaxed);
                     lastReconnectAttemptMs = millis();
+                    lastSampleCount = s_dbgSamples.load(std::memory_order_relaxed);
+                    lastAudioProgressMs = lastReconnectAttemptMs;
+                    hasProducedSamples = false;
                     break;
                 }
 
@@ -274,12 +277,6 @@ void AudioEngine::taskLoop() {
                     m_fadingIn = false;
                     m_currentVol = 0;
                     setState(State::Stopped);
-                    break;
-
-                case CMD_SET_TONE:
-                    m_audio->setTone((float)msg.toneLow, (float)msg.toneMid, (float)msg.toneHigh);
-                    Serial.printf("[audio] EQ aplicado: graves=%+d dB, medios=%+d dB, agudos=%+d dB\n",
-                                  (int)msg.toneLow, (int)msg.toneMid, (int)msg.toneHigh);
                     break;
 
                 default:
@@ -355,6 +352,34 @@ void AudioEngine::taskLoop() {
                     Serial.println("[audio] Stream interrumpido involuntariamente (caida de conexion/servidor)");
                     setState(State::Connecting);
                     lastReconnectAttemptMs = millis();
+                } else {
+                    uint32_t now = millis();
+                    uint32_t curSamples = s_dbgSamples.load(std::memory_order_relaxed);
+                    if (curSamples != lastSampleCount) {
+                        lastSampleCount = curSamples;
+                        lastAudioProgressMs = now;
+                        hasProducedSamples = true;
+                    } else {
+                        uint32_t stallTimeoutMs = hasProducedSamples
+                                                      ? AUDIO_STALL_PLAYING_TIMEOUT_MS
+                                                      : AUDIO_STALL_CONNECT_TIMEOUT_MS;
+                        if ((uint32_t)(now - lastAudioProgressMs) >= stallTimeoutMs) {
+                            const char* reason = hasProducedSamples
+                                                     ? "watchdog: sin audio PCM, reconectando"
+                                                     : "watchdog: timeout arranque stream, reconectando";
+                            Serial.printf("[audio] %s (%lu ms sin muestras)\n",
+                                          reason, (unsigned long)(now - lastAudioProgressMs));
+                            pushAudioLog(reason);
+                            performFadeOut();
+                            m_audio->stopSong();
+                            s_dspReset.store(true, std::memory_order_relaxed);
+                            m_runningCache.store(false, std::memory_order_relaxed);
+                            setState(State::Connecting);
+                            lastReconnectAttemptMs = now;
+                            lastAudioProgressMs = now;
+                            hasProducedSamples = false;
+                        }
+                    }
                 }
             } else {
                 m_rateCache.store(0, std::memory_order_relaxed);
@@ -376,6 +401,9 @@ void AudioEngine::taskLoop() {
                         m_fadeInStartMs = millis();
                         m_audio->connecttohost(m_url);
                         m_runningCache.store(true, std::memory_order_relaxed);
+                        lastSampleCount = s_dbgSamples.load(std::memory_order_relaxed);
+                        lastAudioProgressMs = millis();
+                        hasProducedSamples = false;
                     }
                 }
             }
@@ -416,6 +444,12 @@ void AudioEngine::setVolume(uint8_t vol) {
 }
 
 void AudioEngine::setStationTrimDb(int8_t trimDb) {
+#if !DSP_STATION_TRIM_ENABLED
+    (void)trimDb;
+    m_stationTrimDb.store(0, std::memory_order_relaxed);
+    s_trimQ15.store(32768, std::memory_order_relaxed);
+    return;
+#else
     if (trimDb < DSP_STATION_TRIM_MIN_DB) trimDb = DSP_STATION_TRIM_MIN_DB;
     if (trimDb > DSP_STATION_TRIM_MAX_DB) trimDb = DSP_STATION_TRIM_MAX_DB;
     m_stationTrimDb.store(trimDb, std::memory_order_relaxed);
@@ -424,18 +458,7 @@ void AudioEngine::setStationTrimDb(int8_t trimDb) {
     s_trimQ15.store(kTrimQ15[trimDb - DSP_STATION_TRIM_MIN_DB], std::memory_order_relaxed);
     s_dspReset.store(true, std::memory_order_relaxed);
     Serial.printf("[audio] Trim de emisora: %+d dB\n", (int)trimDb);
-}
-
-void AudioEngine::setTone(int8_t low, int8_t mid, int8_t high) {
-    if (!s_audioQueue) return;
-    AudioMsg m = {};
-    m.cmd = CMD_SET_TONE;
-    m.toneLow = low;
-    m.toneMid = mid;
-    m.toneHigh = high;
-    if (xQueueSend(s_audioQueue, &m, pdMS_TO_TICKS(20)) != pdPASS) {
-        Serial.println("[audio] WARN: cola llena al enviar CMD_SET_TONE");
-    }
+#endif
 }
 
 void AudioEngine::handleInfoText(const char* text) {

@@ -30,8 +30,6 @@ public:
     struct Callbacks {
         std::function<void()> onRequestOtaCheck;
         std::function<void()> onRequestStationsSync;
-        std::function<void(uint8_t mode)> onSetEqMode;
-        std::function<uint8_t()> getEqMode;
         std::function<uint32_t()> getSampleRate;
         std::function<void(AudioDiag&)> getAudioDiag;
         std::function<void()> onWebOtaStart;
@@ -76,7 +74,6 @@ private:
     void handleResetWifi();
     void handleCheckOta();
     void handleSyncStations();
-    void handleSetEq();
     void handleReboot();
     void handleUploadFinish();
     void handleUploadData();

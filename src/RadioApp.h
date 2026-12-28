@@ -50,7 +50,6 @@ private:
     uint32_t m_lastRoamScanMs = 0;
     uint32_t m_lastRemoteCheckMs = 0;
     uint8_t  m_weakWifiCount = 0;
-    uint8_t  m_eqMode = 2;
 
     void connectBestWifi();
     void roamIfBetterAp();
@@ -71,5 +70,4 @@ private:
     void savePreset(uint8_t id);
     void recallPreset(uint8_t id);
     void syncVolume();
-    void applyEqMode(uint8_t mode);
 };
