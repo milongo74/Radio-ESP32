@@ -97,6 +97,21 @@
 #ifndef PRIVATE_STATION_TRIM_DB
 #define PRIVATE_STATION_TRIM_DB    0
 #endif
+#ifndef PRIVATE_STATION_QR
+#define PRIVATE_STATION_QR         ""
+#endif
+#ifndef PRIVATE_STATION2_NAME
+#define PRIVATE_STATION2_NAME      ""
+#endif
+#ifndef PRIVATE_STATION2_URL
+#define PRIVATE_STATION2_URL       ""
+#endif
+#ifndef PRIVATE_STATION2_TRIM_DB
+#define PRIVATE_STATION2_TRIM_DB   0
+#endif
+#ifndef PRIVATE_STATION2_QR
+#define PRIVATE_STATION2_QR        ""
+#endif
 #define REMOTE_CHECK_INITIAL_MS    (15UL * 1000UL)             // 15 s tras conectar WiFi
 #define REMOTE_CHECK_INTERVAL_MS   (6UL * 60UL * 60UL * 1000UL) // Cada 6 horas en Standby
 

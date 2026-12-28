@@ -7,7 +7,7 @@ Guía rápida de uso para el día a día.
 ## 1. Encendido y reposo (*Standby*)
 
 * Al enchufar la radio (o tras un corte de luz), arranca siempre en **modo reposo** (*Standby*) con el sonido apagado, para evitar que empiece a sonar sola.
-* En reposo, la pantalla muestra de forma rotativa el **reloj**, el **tiempo** y el **calendario** con brillo reducido.
+* En reposo, la pantalla muestra de forma rotativa el **reloj**, el **tiempo** y la **tarjeta diaria** (refranes, efemérides o recordatorios) con brillo reducido.
 * **Modo noche (`01:00` – `06:00`):** la pantalla se apaga automáticamente para no molestar. Si pulsas cualquier flecha de la cruceta (`▲`, `▼`, `◀`, `▶`), la pantalla se enciende unos segundos para ver la hora sin encender el sonido.
 
 ---
@@ -18,7 +18,7 @@ Guía rápida de uso para el día a día.
 |---|---|---|
 | **`OK`** (centro) — *pulsación corta* | Poner en reposo (apagar sonido) | Encender la radio (última emisora) |
 | **`▲` / `▼`** (arriba / abajo) | Subir / bajar volumen *(mantener para ajuste rápido)* | Encender la pantalla brevemente (de noche) |
-| **`◀` / `▶`** (izquierda / derecha) | Emisora anterior / siguiente *(mantener para avanzar)* | Cambiar manualmente la vista en pantalla (reloj, tiempo, calendario…) |
+| **`◀` / `▶`** (izquierda / derecha) | Emisora anterior / siguiente *(mantener para avanzar)* | Cambiar manualmente la vista en pantalla (reloj, tiempo, diario) |
 | **`OK`** — *mantener 8 s* | Abrir o cerrar el **portal de configuración Wi-Fi** | Abrir o cerrar el **portal de configuración Wi-Fi** |
 
 ---
@@ -30,7 +30,18 @@ Guía rápida de uso para el día a día.
 
 ---
 
-## 4. Conectar o cambiar de red Wi-Fi
+## 4. Radio a la carta (elegir música desde el móvil)
+
+Al final del dial encontrarás **Radio a la carta**, que muestra un **código QR** en la parte izquierda de la pantalla:
+
+1. Apunta con la cámara de cualquier móvil al código QR de la pantalla y abre el enlace *(no hace falta instalar ninguna app ni estar en el mismo Wi-Fi)*.
+2. En la pestaña **Radio a la carta**, busca una o varias canciones (o un artista) y pulsa **Empezar aquí** o **A la cola**. Al terminar, la radio seguirá sola con música similar.
+3. En la pestaña **Radio Abuela**, también puedes buscar canciones y añadirlas de forma permanente a la lista de **Radio Abuela** (o ponerlas a continuación).
+4. Si cambias de emisora o apagas la radio, **Radio a la carta** se limpia sola tras 20 minutos sin uso.
+
+---
+
+## 5. Conectar o cambiar de red Wi-Fi
 
 Si llevas la radio a otra casa o cambias de router:
 
@@ -46,7 +57,7 @@ Si llevas la radio a otra casa o cambias de router:
 
 ---
 
-## 5. Panel web (ajustes desde el móvil u ordenador)
+## 6. Panel web (ajustes desde el móvil u ordenador)
 
 Cuando la radio ya está conectada al Wi-Fi de casa, puedes abrir desde cualquier móvil u ordenador en la misma red:
 
@@ -59,7 +70,7 @@ Desde esta página puedes:
 
 ---
 
-## 6. Mantenimiento y resolución de problemas
+## 7. Mantenimiento y resolución de problemas
 
 * **Actualizaciones automáticas:** mientras está en reposo, la radio actualiza la lista de emisoras y comprueba mejoras automáticamente (nunca interrumpe lo que estás escuchando).
 * **No suena o se corta una emisora:** espera unos segundos (se reconecta sola automáticamente) o prueba a cambiar de emisora con `◀` / `▶`.

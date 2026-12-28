@@ -10,7 +10,13 @@
 // #define REMOTE_DAILY_URL   "https://raw.githubusercontent.com/milongo74/Radio-ESP32-data/main/daily.json"
 // #define REMOTE_DAILY_TOKEN "github_pat_..."
 
-// Opcional: emisora privada (inyectada al final de la lista y persistida en NVS para sobrevivir a Pull OTA)
-// #define PRIVATE_STATION_NAME    "Radio Abuela"
-// #define PRIVATE_STATION_URL     "https://ejemplo.ts.net/mi-stream-privado.mp3"
-// #define PRIVATE_STATION_TRIM_DB (-4)  // opcional, atenuacion -9..0 dB
+// Opcional: emisoras privadas (inyectadas al final de la lista y persistidas en NVS para sobrevivir a Pull OTA)
+// #define PRIVATE_STATION_NAME     "Radio Abuela"
+// #define PRIVATE_STATION_URL      "https://ejemplo.ts.net/mi-stream-privado.mp3"
+// #define PRIVATE_STATION_TRIM_DB  (0)
+// #define PRIVATE_STATION_QR       ""
+//
+// #define PRIVATE_STATION2_NAME    "Radio a la carta"
+// #define PRIVATE_STATION2_URL     "https://ejemplo.ts.net/radio-ahora.mp3"
+// #define PRIVATE_STATION2_TRIM_DB (0)
+// #define PRIVATE_STATION2_QR      "HTTPS://EJEMPLO.TS.NET/P/TOKEN"

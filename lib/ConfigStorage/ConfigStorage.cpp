@@ -10,9 +10,14 @@ const char ConfigStorage::KEY_WIFI_SSID[]   = "wifi_ssid";
 const char ConfigStorage::KEY_WIFI_PASS[]   = "wifi_pass";
 const char ConfigStorage::KEY_OTA_PENDING[]  = "ota_pend";
 const char ConfigStorage::KEY_OTA_FAILS[]    = "ota_fails";
-const char ConfigStorage::KEY_PRIV_ST_NAME[] = "priv_st_name";
-const char ConfigStorage::KEY_PRIV_ST_URL[]  = "priv_st_url";
-const char ConfigStorage::KEY_PRIV_ST_TRIM[] = "priv_st_trim";
+const char ConfigStorage::KEY_PRIV_ST_NAME[]  = "priv_st_name";
+const char ConfigStorage::KEY_PRIV_ST_URL[]   = "priv_st_url";
+const char ConfigStorage::KEY_PRIV_ST_TRIM[]  = "priv_st_trim";
+const char ConfigStorage::KEY_PRIV_ST_QR[]    = "priv_st_qr";
+const char ConfigStorage::KEY_PRIV2_ST_NAME[] = "priv2_name";
+const char ConfigStorage::KEY_PRIV2_ST_URL[]  = "priv2_url";
+const char ConfigStorage::KEY_PRIV2_ST_TRIM[] = "priv2_trim";
+const char ConfigStorage::KEY_PRIV2_ST_QR[]   = "priv2_qr";
 
 void ConfigStorage::begin() {
     m_prefs.begin(NVS_NAMESPACE, false);
@@ -54,21 +59,47 @@ void ConfigStorage::begin() {
         Serial.printf("[cfg] Credenciales WiFi iniciales guardadas en NVS (SSID: %s)\n", m_wifiSsid.c_str());
     }
 
-    // Cargar emisora privada desde NVS y actualizarla si el firmware compilado trae una en secrets.h
+    // Cargar emisora privada 1 desde NVS y actualizarla si el firmware compilado trae una en secrets.h
     m_privStName   = m_prefs.getString(KEY_PRIV_ST_NAME, "");
     m_privStUrl    = m_prefs.getString(KEY_PRIV_ST_URL, "");
     m_privStTrimDb = m_prefs.getChar(KEY_PRIV_ST_TRIM, 0);
+    m_privStQr     = m_prefs.getString(KEY_PRIV_ST_QR, "");
     if (strlen(PRIVATE_STATION_NAME) > 0 && strlen(PRIVATE_STATION_URL) >= 8) {
         int8_t compiledTrim = (int8_t)PRIVATE_STATION_TRIM_DB;
-        if (m_privStName != PRIVATE_STATION_NAME || m_privStUrl != PRIVATE_STATION_URL || m_privStTrimDb != compiledTrim) {
+        if (m_privStName != PRIVATE_STATION_NAME || m_privStUrl != PRIVATE_STATION_URL ||
+            m_privStTrimDb != compiledTrim || m_privStQr != PRIVATE_STATION_QR) {
             m_privStName   = PRIVATE_STATION_NAME;
             m_privStUrl    = PRIVATE_STATION_URL;
             m_privStTrimDb = compiledTrim;
+            m_privStQr     = PRIVATE_STATION_QR;
             m_prefs.putString(KEY_PRIV_ST_NAME, m_privStName);
             m_prefs.putString(KEY_PRIV_ST_URL, m_privStUrl);
             m_prefs.putChar(KEY_PRIV_ST_TRIM, m_privStTrimDb);
-            Serial.printf("[cfg] Emisora privada guardada en NVS: %s (trim=%+d dB)\n",
+            m_prefs.putString(KEY_PRIV_ST_QR, m_privStQr);
+            Serial.printf("[cfg] Emisora privada 1 guardada en NVS: %s (trim=%+d dB)\n",
                           m_privStName.c_str(), (int)m_privStTrimDb);
+        }
+    }
+
+    // Cargar emisora privada 2 (p. ej. Radio Ahora) desde NVS y sembrarla desde secrets.h
+    m_privSt2Name   = m_prefs.getString(KEY_PRIV2_ST_NAME, "");
+    m_privSt2Url    = m_prefs.getString(KEY_PRIV2_ST_URL, "");
+    m_privSt2TrimDb = m_prefs.getChar(KEY_PRIV2_ST_TRIM, 0);
+    m_privSt2Qr     = m_prefs.getString(KEY_PRIV2_ST_QR, "");
+    if (strlen(PRIVATE_STATION2_NAME) > 0 && strlen(PRIVATE_STATION2_URL) >= 8) {
+        int8_t compiledTrim2 = (int8_t)PRIVATE_STATION2_TRIM_DB;
+        if (m_privSt2Name != PRIVATE_STATION2_NAME || m_privSt2Url != PRIVATE_STATION2_URL ||
+            m_privSt2TrimDb != compiledTrim2 || m_privSt2Qr != PRIVATE_STATION2_QR) {
+            m_privSt2Name   = PRIVATE_STATION2_NAME;
+            m_privSt2Url    = PRIVATE_STATION2_URL;
+            m_privSt2TrimDb = compiledTrim2;
+            m_privSt2Qr     = PRIVATE_STATION2_QR;
+            m_prefs.putString(KEY_PRIV2_ST_NAME, m_privSt2Name);
+            m_prefs.putString(KEY_PRIV2_ST_URL, m_privSt2Url);
+            m_prefs.putChar(KEY_PRIV2_ST_TRIM, m_privSt2TrimDb);
+            m_prefs.putString(KEY_PRIV2_ST_QR, m_privSt2Qr);
+            Serial.printf("[cfg] Emisora privada 2 guardada en NVS: %s (qr=%s)\n",
+                          m_privSt2Name.c_str(), m_privSt2Qr.length() > 0 ? "si" : "no");
         }
     }
 

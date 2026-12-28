@@ -52,17 +52,23 @@ uint8_t s_stationCount = 0;
 bool s_fsReady = false;
 bool s_loadedFromFs = false;
 
-Station s_privStation = {{0}, {0}, 0};
-bool s_hasPrivate = false;
+static constexpr uint8_t MAX_PRIVATE_STATIONS = 4;
+Station s_privStations[MAX_PRIVATE_STATIONS];
+uint8_t s_privCount = 0;
 
-void appendPrivateStation(Station* list, uint8_t& count) {
-    if (!s_hasPrivate || count >= STATION_COUNT_MAX) return;
-    for (uint8_t i = 0; i < count; ++i) {
-        if (strcmp(list[i].url, s_privStation.url) == 0) {
-            return; // ya incluida
+void appendPrivateStations(Station* list, uint8_t& count) {
+    for (uint8_t p = 0; p < s_privCount && count < STATION_COUNT_MAX; ++p) {
+        bool exists = false;
+        for (uint8_t i = 0; i < count; ++i) {
+            if (strcmp(list[i].url, s_privStations[p].url) == 0) {
+                exists = true;
+                break;
+            }
+        }
+        if (!exists) {
+            list[count++] = s_privStations[p];
         }
     }
-    list[count++] = s_privStation;
 }
 
 void loadDefaultStations() {
@@ -73,9 +79,10 @@ void loadDefaultStations() {
         strncpy(s_stations[i].url, DEFAULT_STATIONS[i].url, sizeof(s_stations[i].url) - 1);
         s_stations[i].url[sizeof(s_stations[i].url) - 1] = '\0';
         s_stations[i].trimDb = DEFAULT_STATIONS[i].trimDb;
+        s_stations[i].qrUrl[0] = '\0';
         s_stationCount++;
     }
-    appendPrivateStation(s_stations, s_stationCount);
+    appendPrivateStations(s_stations, s_stationCount);
     s_loadedFromFs = false;
 }
 
@@ -119,6 +126,9 @@ bool parseAndApplyJson(const String& payload, bool* changedOut) {
         if (trim < DSP_STATION_TRIM_MIN_DB) trim = DSP_STATION_TRIM_MIN_DB;
         if (trim > DSP_STATION_TRIM_MAX_DB) trim = DSP_STATION_TRIM_MAX_DB;
         temp[count].trimDb = (int8_t)trim;
+        const char* qrUrl = obj["qrUrl"] | "";
+        strncpy(temp[count].qrUrl, qrUrl, sizeof(temp[count].qrUrl) - 1);
+        temp[count].qrUrl[sizeof(temp[count].qrUrl) - 1] = '\0';
         count++;
     }
 
@@ -127,14 +137,15 @@ bool parseAndApplyJson(const String& payload, bool* changedOut) {
         return false;
     }
 
-    appendPrivateStation(temp.get(), count);
+    appendPrivateStations(temp.get(), count);
 
     bool changed = (count != s_stationCount);
     if (!changed) {
         for (uint8_t i = 0; i < count; ++i) {
             if (strcmp(temp[i].name, s_stations[i].name) != 0 ||
                 strcmp(temp[i].url, s_stations[i].url) != 0 ||
-                temp[i].trimDb != s_stations[i].trimDb) {
+                temp[i].trimDb != s_stations[i].trimDb ||
+                strcmp(temp[i].qrUrl, s_stations[i].qrUrl) != 0) {
                 changed = true;
                 break;
             }
@@ -150,19 +161,35 @@ bool parseAndApplyJson(const String& payload, bool* changedOut) {
 
 } // namespace
 
-void stationsSetPrivate(const char* name, const char* url, int8_t trimDb) {
-    s_hasPrivate = false;
+void stationsClearPrivate() {
+    s_privCount = 0;
+}
+
+void stationsAddPrivate(const char* name, const char* url, int8_t trimDb, const char* qrUrl) {
+    if (s_privCount >= MAX_PRIVATE_STATIONS) return;
     if (!name || !url || strlen(name) == 0 || strlen(url) < 8) return;
     if (strncmp(url, "http://", 7) != 0 && strncmp(url, "https://", 8) != 0) return;
 
-    strncpy(s_privStation.name, name, sizeof(s_privStation.name) - 1);
-    s_privStation.name[sizeof(s_privStation.name) - 1] = '\0';
-    strncpy(s_privStation.url, url, sizeof(s_privStation.url) - 1);
-    s_privStation.url[sizeof(s_privStation.url) - 1] = '\0';
+    Station& st = s_privStations[s_privCount];
+    strncpy(st.name, name, sizeof(st.name) - 1);
+    st.name[sizeof(st.name) - 1] = '\0';
+    strncpy(st.url, url, sizeof(st.url) - 1);
+    st.url[sizeof(st.url) - 1] = '\0';
     if (trimDb < DSP_STATION_TRIM_MIN_DB) trimDb = DSP_STATION_TRIM_MIN_DB;
     if (trimDb > DSP_STATION_TRIM_MAX_DB) trimDb = DSP_STATION_TRIM_MAX_DB;
-    s_privStation.trimDb = trimDb;
-    s_hasPrivate = true;
+    st.trimDb = trimDb;
+    if (qrUrl && strlen(qrUrl) > 0) {
+        strncpy(st.qrUrl, qrUrl, sizeof(st.qrUrl) - 1);
+        st.qrUrl[sizeof(st.qrUrl) - 1] = '\0';
+    } else {
+        st.qrUrl[0] = '\0';
+    }
+    s_privCount++;
+}
+
+void stationsSetPrivate(const char* name, const char* url, int8_t trimDb, const char* qrUrl) {
+    stationsClearPrivate();
+    stationsAddPrivate(name, url, trimDb, qrUrl);
 }
 
 void stationsBegin() {

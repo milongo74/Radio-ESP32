@@ -21,8 +21,8 @@ public:
     void setConnecting(bool connecting);
     void setStreamTitle(const char* title);
 
-    void renderStation(uint8_t index, uint8_t count, const char* name);
-    void setStationInfo(uint8_t index, uint8_t count, const char* name);
+    void renderStation(uint8_t index, uint8_t count, const char* name, const char* qrUrl = "");
+    void setStationInfo(uint8_t index, uint8_t count, const char* name, const char* qrUrl = "");
     void showStandby();
     void wake();
     void showVolume(uint8_t vol);
@@ -70,6 +70,10 @@ private:
     uint8_t m_stationIndex = 0;
     uint8_t m_stationCount = 0;
     char m_stationName[48] = {0};
+    char m_stationQrUrl[96] = {0};
+    bool m_qrReady = false;
+    uint8_t m_qrSize = 0;
+    uint8_t m_qrBits[112] = {0};
 
     // ICY marquee state
     char m_streamTitle[128] = {0};
@@ -129,7 +133,10 @@ private:
     void drawStandbyDaily(const struct tm& ti, int8_t dx, int8_t dy, bool showArrows);
 
     // Playback & Overlays
+    void updateQrCache(const char* qrUrl);
+    bool getQrModule(uint8_t x, uint8_t y) const;
     void drawPlayback(uint32_t nowMs);
+    void drawPlaybackQr(uint32_t nowMs, const struct tm* ti);
     void drawPlaybackHeader(const struct tm* ti);
     void drawStationNameBalanced(const char* text, int16_t topY, int16_t bottomY, int16_t maxW);
     void drawDynamicDial();

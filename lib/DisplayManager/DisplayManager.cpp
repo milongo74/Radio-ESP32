@@ -1,5 +1,6 @@
 #include "DisplayManager.h"
 
+#include <qrcode.h>
 #include "WeatherIcons.h"
 #include "../../include/config.h"
 
@@ -144,14 +145,15 @@ void DisplayManager::begin() {
     Serial.println("[oled] Display iniciado en modo Standby v3 (HW I2C 400 kHz, UTF-8)");
 }
 
-void DisplayManager::setStationInfo(uint8_t index, uint8_t count, const char* name) {
+void DisplayManager::setStationInfo(uint8_t index, uint8_t count, const char* name, const char* qrUrl) {
     m_stationIndex = index;
     m_stationCount = count;
     strncpy(m_stationName, name ? name : "", sizeof(m_stationName) - 1);
     m_stationName[sizeof(m_stationName) - 1] = '\0';
+    updateQrCache(qrUrl);
 }
 
-void DisplayManager::renderStation(uint8_t index, uint8_t count, const char* name) {
+void DisplayManager::renderStation(uint8_t index, uint8_t count, const char* name, const char* qrUrl) {
     if (m_standby) {
         wake();
     }
@@ -160,7 +162,69 @@ void DisplayManager::renderStation(uint8_t index, uint8_t count, const char* nam
     m_stationCount = count;
     strncpy(m_stationName, name ? name : "", sizeof(m_stationName) - 1);
     m_stationName[sizeof(m_stationName) - 1] = '\0';
+    updateQrCache(qrUrl);
     m_dirty = true;
+}
+
+void DisplayManager::updateQrCache(const char* qrUrl) {
+    const char* safe = qrUrl ? qrUrl : "";
+    if (strncmp(m_stationQrUrl, safe, sizeof(m_stationQrUrl) - 1) == 0) {
+        return;
+    }
+    strncpy(m_stationQrUrl, safe, sizeof(m_stationQrUrl) - 1);
+    m_stationQrUrl[sizeof(m_stationQrUrl) - 1] = '\0';
+    m_qrReady = false;
+    m_qrSize = 0;
+
+    size_t len = strlen(m_stationQrUrl);
+    if (len < 4) return;
+
+    bool isAlnum = true;
+    for (size_t i = 0; i < len; ++i) {
+        char c = m_stationQrUrl[i];
+        bool ok = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') ||
+                  c == ' ' || c == '$' || c == '%' || c == '*' ||
+                  c == '+' || c == '-' || c == '.' || c == '/' || c == ':';
+        if (!ok) {
+            isAlnum = false;
+            break;
+        }
+    }
+
+    uint8_t version = 0;
+    if ((isAlnum && len <= 47) || (!isAlnum && len <= 32)) {
+        version = 2; // 25x25 -> 50x50 px + 7 px marco blanco por lado
+    } else if ((isAlnum && len <= 77) || (!isAlnum && len <= 53)) {
+        version = 3; // 29x29 -> 58x58 px + 3 px marco blanco por lado
+    } else {
+        Serial.printf("[oled] QR URL demasiado larga (%u chars) para 64px\n", (unsigned)len);
+        return;
+    }
+
+    QRCode qr;
+    uint8_t buf[128];
+    if (qrcode_getBufferSize(version) > sizeof(buf)) return;
+    qrcode_initText(&qr, buf, version, ECC_LOW, m_stationQrUrl);
+
+    memset(m_qrBits, 0, sizeof(m_qrBits));
+    for (uint8_t y = 0; y < qr.size; ++y) {
+        for (uint8_t x = 0; x < qr.size; ++x) {
+            if (qrcode_getModule(&qr, x, y)) {
+                uint16_t bitIdx = (uint16_t)y * qr.size + x;
+                m_qrBits[bitIdx >> 3] |= (uint8_t)(1U << (bitIdx & 7));
+            }
+        }
+    }
+    m_qrSize = qr.size;
+    m_qrReady = true;
+    Serial.printf("[oled] QR generado v%u (%ux%u) para %s\n",
+                  (unsigned)version, (unsigned)m_qrSize, (unsigned)m_qrSize, m_stationQrUrl);
+}
+
+bool DisplayManager::getQrModule(uint8_t x, uint8_t y) const {
+    if (!m_qrReady || x >= m_qrSize || y >= m_qrSize) return false;
+    uint16_t bitIdx = (uint16_t)y * m_qrSize + x;
+    return (m_qrBits[bitIdx >> 3] & (uint8_t)(1U << (bitIdx & 7))) != 0;
 }
 
 void DisplayManager::showVolume(uint8_t vol) {
@@ -420,24 +484,27 @@ void DisplayManager::update(uint32_t now) {
 
     // Marquee ICY suave (~20 fps) solo cuando hay texto largo y no hay overlay activo
     if (m_overlay == Overlay::None && !m_connecting && m_streamTitle[0] != '\0') {
-        m_disp.setFont(u8g2_font_6x12_tf);
-        int16_t tw = m_disp.getUTF8Width(m_streamTitle);
-        int16_t maxW = 114;
-        if (tw > maxW && now >= m_icyPauseUntilMs && (now - m_icyLastStepMs) >= 45) {
-            m_icyLastStepMs = now;
-            if (m_icyEndPaused) {
-                m_icyScrollPx = 0;
-                m_icyEndPaused = false;
-                m_icyPauseUntilMs = now + 1500;
-            } else {
-                m_icyScrollPx++;
-                if (m_icyScrollPx >= (tw - maxW)) {
-                    m_icyScrollPx = tw - maxW;
-                    m_icyEndPaused = true;
-                    m_icyPauseUntilMs = now + 1300;
+        bool isQrPrompt = m_qrReady && (strstr(m_streamTitle, "Escanea QR") != nullptr);
+        if (!isQrPrompt) {
+            m_disp.setFont(u8g2_font_6x12_tf);
+            int16_t tw = m_disp.getUTF8Width(m_streamTitle);
+            int16_t maxW = m_qrReady ? 52 : 114;
+            if (tw > maxW && now >= m_icyPauseUntilMs && (now - m_icyLastStepMs) >= 45) {
+                m_icyLastStepMs = now;
+                if (m_icyEndPaused) {
+                    m_icyScrollPx = 0;
+                    m_icyEndPaused = false;
+                    m_icyPauseUntilMs = now + 1500;
+                } else {
+                    m_icyScrollPx++;
+                    if (m_icyScrollPx >= (tw - maxW)) {
+                        m_icyScrollPx = tw - maxW;
+                        m_icyEndPaused = true;
+                        m_icyPauseUntilMs = now + 1300;
+                    }
                 }
+                m_dirty = true;
             }
-            m_dirty = true;
         }
     }
 
@@ -730,6 +797,17 @@ void DisplayManager::drawPlayback(uint32_t nowMs) {
 
     struct tm ti;
     bool hasTime = getLocalTime(&ti, 0);
+    if (m_qrReady) {
+        // Contraste alto para que cualquier cámara enfoque el QR incluso de noche
+        if (m_appliedContrast < 160) {
+            m_appliedContrast = 180;
+            m_disp.setContrast(180);
+        }
+        drawPlaybackQr(nowMs, hasTime ? &ti : nullptr);
+        m_disp.sendBuffer();
+        return;
+    }
+
     if (hasTime) {
         applyAdaptiveContrast(ti, false, false);
     }
@@ -752,6 +830,90 @@ void DisplayManager::drawPlayback(uint32_t nowMs) {
     }
 
     m_disp.sendBuffer();
+}
+
+void DisplayManager::drawPlaybackQr(uint32_t nowMs, const struct tm* ti) {
+    (void)ti;
+    // Mitad izquierda (0..63, 64x64 px): QR siempre visible sobre fondo blanco
+    m_disp.setDrawColor(1);
+    m_disp.drawBox(0, 0, 64, 64);
+
+    int16_t qrPx = (int16_t)m_qrSize * 2;
+    int16_t pad = (64 - qrPx) / 2;
+    int8_t sdx = 0, sdy = 0;
+    if (pad >= 6) {
+        // Suave pixel-shift orbital cada 2 min manteniendo >=5 px de margen blanco
+        static const int8_t kQrShiftX[8] = {0, 1, 2, 1, 0, -1, -2, -1};
+        static const int8_t kQrShiftY[8] = {0, -1, 0, 1, 2, 1, 0, -1};
+        uint8_t ph = (uint8_t)((nowMs / 120000UL) & 7U);
+        sdx = kQrShiftX[ph];
+        sdy = kQrShiftY[ph];
+    }
+
+    int16_t ox = pad + sdx;
+    int16_t oy = pad + sdy;
+    m_disp.setDrawColor(0);
+    for (uint8_t y = 0; y < m_qrSize; ++y) {
+        for (uint8_t x = 0; x < m_qrSize; ++x) {
+            if (getQrModule(x, y)) {
+                m_disp.drawBox(ox + (int16_t)x * 2, oy + (int16_t)y * 2, 2, 2);
+            }
+        }
+    }
+    m_disp.setDrawColor(1);
+
+    // Mitad derecha (66..127, 62x64 px): cabecera + nombre + ICY o aviso de escaneo
+    const int16_t rx = 66;
+    const int16_t rw = 62;
+    const int16_t rCenter = rx + rw / 2;
+
+    if (!m_wifi) {
+        m_disp.setFont(u8g2_font_6x10_tf);
+        const char* nw = "Sin Wi-Fi";
+        m_disp.drawUTF8(rCenter - m_disp.getUTF8Width(nw) / 2, 10, nw);
+    } else {
+        m_disp.drawTriangle(rx + 1, 3, rx + 1, 9, rx + 5, 6);
+        char idxBuf[12];
+        snprintf(idxBuf, sizeof(idxBuf), "%02u/%02u",
+                 (unsigned)(m_stationIndex + 1), (unsigned)m_stationCount);
+        m_disp.setFont(u8g2_font_6x10_tf);
+        m_disp.drawStr(rx + 9, 10, idxBuf);
+    }
+    m_disp.drawHLine(rx, 13, rw);
+
+    // Nombre de la emisora centrado en 1-2 líneas
+    m_disp.setFont(u8g2_font_helvB10_tf);
+    if (m_disp.getUTF8Width(m_stationName) <= rw) {
+        m_disp.drawUTF8(rCenter - m_disp.getUTF8Width(m_stationName) / 2, 30, m_stationName);
+    } else {
+        m_disp.setFont(u8g2_font_6x12_tf);
+        drawWrappedUtf8Lines(m_stationName, rCenter, 26, 12, rw, 2);
+    }
+
+    drawDottedHLine(rx, 42, rw);
+
+    bool isQrPrompt = (m_streamTitle[0] == '\0') || (strstr(m_streamTitle, "Escanea QR") != nullptr);
+    if (m_connecting) {
+        m_disp.setFont(u8g2_font_6x10_tf);
+        const char* msg = "Conectando";
+        m_disp.drawUTF8(rCenter - m_disp.getUTF8Width(msg) / 2, 57, msg);
+    } else if (!isQrPrompt) {
+        m_disp.drawXBMP(rx, 52, 7, 8, ICON_NOTE_7X8);
+        m_disp.setFont(u8g2_font_6x12_tf);
+        int16_t tw = m_disp.getUTF8Width(m_streamTitle);
+        const int16_t clipX = rx + 10;
+        const int16_t clipW = 128 - clipX;
+        m_disp.setClipWindow(clipX, 46, 128, 63);
+        int16_t drawX = (tw <= clipW) ? clipX : (clipX - m_icyScrollPx);
+        m_disp.drawUTF8(drawX, 60, m_streamTitle);
+        m_disp.setMaxClipWindow();
+    } else {
+        m_disp.setFont(u8g2_font_6x10_tf);
+        const char* l1 = "Escanea QR";
+        const char* l2 = "para elegir";
+        m_disp.drawUTF8(rCenter - m_disp.getUTF8Width(l1) / 2, 52, l1);
+        m_disp.drawUTF8(rCenter - m_disp.getUTF8Width(l2) / 2, 62, l2);
+    }
 }
 
 void DisplayManager::drawPlaybackHeader(const struct tm* ti) {

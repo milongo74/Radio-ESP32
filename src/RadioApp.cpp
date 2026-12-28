@@ -24,8 +24,12 @@ void RadioApp::setup() {
     // Comprobar si un firmware recién actualizado ha fallado en arranques previos -> rollback
     m_remoteOta.checkBootRollback(m_config);
 
-    // Cargar emisoras (inyectando emisora privada desde NVS/secrets.h) y contenido diario desde LittleFS
-    stationsSetPrivate(m_config.privateStationName(), m_config.privateStationUrl(), m_config.privateStationTrimDb());
+    // Cargar emisoras (inyectando emisoras privadas desde NVS/secrets.h) y contenido diario desde LittleFS
+    stationsClearPrivate();
+    stationsAddPrivate(m_config.privateStationName(), m_config.privateStationUrl(),
+                       m_config.privateStationTrimDb(), m_config.privateStationQr());
+    stationsAddPrivate(m_config.privateStation2Name(), m_config.privateStation2Url(),
+                       m_config.privateStation2TrimDb(), m_config.privateStation2Qr());
     stationsBegin();
     m_daily.begin();
 
@@ -42,7 +46,7 @@ void RadioApp::setup() {
     m_display.setWifi(false);
     uint8_t initSt = m_config.station();
     if (initSt >= stationsCount()) initSt = 0;
-    m_display.setStationInfo(initSt, stationsCount(), stationGet(initSt).name);
+    m_display.setStationInfo(initSt, stationsCount(), stationGet(initSt).name, stationGet(initSt).qrUrl);
     m_display.showStandby();
 
     syncVolume();
@@ -241,7 +245,7 @@ void RadioApp::runRemoteStationsSync(bool showUi) {
             cur = 0;
             m_config.setStation(0);
         }
-        m_display.setStationInfo(cur, stationsCount(), stationGet(cur).name);
+        m_display.setStationInfo(cur, stationsCount(), stationGet(cur).name, stationGet(cur).qrUrl);
     }
 
     if (showUi) {
@@ -252,7 +256,10 @@ void RadioApp::runRemoteStationsSync(bool showUi) {
         }
         delay(1200);
         if (m_standby) m_display.showStandby();
-        else m_display.renderStation(m_config.station(), stationsCount(), stationGet(m_config.station()).name);
+        else {
+            const Station& st = stationGet(m_config.station());
+            m_display.renderStation(m_config.station(), stationsCount(), st.name, st.qrUrl);
+        }
     }
 }
 
@@ -302,7 +309,10 @@ void RadioApp::runRemoteOtaCheck(bool force, bool showUi) {
         m_display.showStatusMessage("OTA GITHUB", line1, "v" FW_VERSION);
         delay(1500);
         if (m_standby) m_display.showStandby();
-        else m_display.renderStation(m_config.station(), stationsCount(), stationGet(m_config.station()).name);
+        else {
+            const Station& st = stationGet(m_config.station());
+            m_display.renderStation(m_config.station(), stationsCount(), st.name, st.qrUrl);
+        }
     }
 }
 
@@ -802,7 +812,7 @@ void RadioApp::playStation(uint8_t idx) {
     const Station& st = stationGet(idx);
     m_config.setStation(idx);
 
-    m_display.renderStation(idx, total, st.name);
+    m_display.renderStation(idx, total, st.name, st.qrUrl);
     m_display.setStreamTitle("");
     m_display.setConnecting(true);
     m_display.setBufferPercent(0);

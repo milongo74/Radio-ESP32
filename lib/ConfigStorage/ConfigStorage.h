@@ -27,10 +27,16 @@ public:
     void setWifiCredentials(const String& ssid, const String& pass);
     void clearWifiCredentials();
 
-    // Emisora privada persistida en NVS (sembrada desde secrets.h para sobrevivir a Pull OTA)
+    // Emisoras privadas persistidas en NVS (sembradas desde secrets.h para sobrevivir a Pull OTA)
     const char* privateStationName() const { return m_privStName.c_str(); }
     const char* privateStationUrl()  const { return m_privStUrl.c_str(); }
     int8_t      privateStationTrimDb() const { return m_privStTrimDb; }
+    const char* privateStationQr()   const { return m_privStQr.c_str(); }
+
+    const char* privateStation2Name() const { return m_privSt2Name.c_str(); }
+    const char* privateStation2Url()  const { return m_privSt2Url.c_str(); }
+    int8_t      privateStation2TrimDb() const { return m_privSt2TrimDb; }
+    const char* privateStation2Qr()   const { return m_privSt2Qr.c_str(); }
 
     // Estado de verificación post-OTA para rollback seguro
     bool isOtaPending() const;
@@ -53,6 +59,11 @@ private:
     static const char KEY_PRIV_ST_NAME[];
     static const char KEY_PRIV_ST_URL[];
     static const char KEY_PRIV_ST_TRIM[];
+    static const char KEY_PRIV_ST_QR[];
+    static const char KEY_PRIV2_ST_NAME[];
+    static const char KEY_PRIV2_ST_URL[];
+    static const char KEY_PRIV2_ST_TRIM[];
+    static const char KEY_PRIV2_ST_QR[];
 
     Preferences m_prefs;
     uint8_t m_station = DEFAULT_STATION;
@@ -63,7 +74,13 @@ private:
     String m_wifiPass;
     String m_privStName;
     String m_privStUrl;
+    String m_privStQr;
     int8_t m_privStTrimDb = 0;
+
+    String m_privSt2Name;
+    String m_privSt2Url;
+    String m_privSt2Qr;
+    int8_t m_privSt2TrimDb = 0;
 
     bool m_dirty = false;
     uint32_t m_dirtySince = 0;
