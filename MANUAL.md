@@ -38,8 +38,9 @@ Al final del dial encontrarás **Radio a la carta**, que muestra un **código QR
 2. En la pestaña **Radio a la carta**, busca una o varias canciones (o un artista) y pulsa **Empezar aquí** o **A la cola**. Al terminar, la radio seguirá sola con música similar.
 3. En la pestaña **Radio Abuela**, también puedes buscar canciones y añadirlas de forma permanente a la lista de **Radio Abuela** (o ponerlas a continuación).
 4. En la pestaña **Eventos**, puedes añadir o borrar recordatorios y cumpleaños que aparecerán en la pantalla de la radio en modo reposo.
-5. Si quieres tenerla siempre a mano sin volver a escanear el QR, pulsa **«Instalar "La radio de la abuela" en este móvil»** al final de la página para añadir el icono directamente a la pantalla de inicio (se actualiza sola automáticamente).
-6. Si cambias de emisora o apagas la radio, **Radio a la carta** se limpia sola tras 20 minutos sin uso.
+5. En la pestaña **Emisoras**, puedes reordenar el dial con `▲` / `▼` u ocultar emisoras sin borrarlas (para volver a mostrarlas cuando quieras). Los cambios se aplican al pasar la radio a reposo o al arrancar, y tus 5 memorias (*presets*) siguen apuntando a sus emisoras aunque cambien de posición.
+6. Si quieres tenerla siempre a mano sin volver a escanear el QR, pulsa **«Instalar "La radio de la abuela" en este móvil»** al final de la página para añadir el icono directamente a la pantalla de inicio (se actualiza sola automáticamente).
+7. Si cambias de emisora o apagas la radio, **Radio a la carta** se limpia sola tras 20 minutos sin uso.
 
 ---
 

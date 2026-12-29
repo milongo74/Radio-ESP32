@@ -33,6 +33,22 @@ void RadioApp::setup() {
     stationsBegin();
     m_daily.begin();
 
+    // Migración automática única de presets guardados por índice -> URL
+    bool migratedPresets = false;
+    for (uint8_t i = 0; i < PRESET_COUNT; ++i) {
+        if (strlen(m_config.presetUrl(i)) == 0) {
+            uint8_t legacyIdx = m_config.preset(i);
+            if (legacyIdx < stationsCount()) {
+                m_config.setPresetUrl(i, stationGet(legacyIdx).url);
+                migratedPresets = true;
+            }
+        }
+    }
+    if (migratedPresets) {
+        m_config.save();
+        Serial.println("[preset] Presets existentes migrados a identificacion por URL");
+    }
+
     m_audio.begin();
     m_audio.setStateHandler([this](AudioEngine::State st) { onAudioEvent(st); });
     m_audio.setInfoHandler([this](uint8_t ev, const char* msg) { onAudioInfo(ev, msg); });
@@ -45,7 +61,15 @@ void RadioApp::setup() {
     m_display.setDailyContent(&m_daily);
     m_display.setWifi(false);
     uint8_t initSt = m_config.station();
+    const char* savedStUrl = m_config.stationUrl();
+    if (savedStUrl && strlen(savedStUrl) > 0) {
+        int8_t found = stationsFindByUrl(savedStUrl);
+        initSt = (found >= 0) ? (uint8_t)found : 0;
+    }
     if (initSt >= stationsCount()) initSt = 0;
+    if (initSt != m_config.station()) {
+        m_config.setStation(initSt);
+    }
     m_display.setStationInfo(initSt, stationsCount(), stationGet(initSt).name, stationGet(initSt).qrUrl);
     m_display.showStandby();
 
@@ -237,15 +261,35 @@ void RadioApp::runRemoteStationsSync(bool showUi) {
         m_display.showStatusMessage("EMISORAS", "Actualizando lista...", "GitHub");
     }
 
+    String prevUrl;
+    if (stationsCount() > 0) {
+        prevUrl = stationGet(m_config.station()).url;
+    } else if (strlen(m_config.stationUrl()) > 0) {
+        prevUrl = m_config.stationUrl();
+    }
+
+    m_lastStationsSyncMs = millis();
     bool changed = false;
     bool ok = stationsSyncRemote(REMOTE_STATIONS_URL, &changed);
+    bool currentDisappeared = false;
     if (ok) {
         uint8_t cur = m_config.station();
-        if (cur >= stationsCount()) {
-            cur = 0;
-            m_config.setStation(0);
+        if (prevUrl.length() > 0) {
+            int8_t found = stationsFindByUrl(prevUrl.c_str());
+            if (found >= 0) {
+                cur = (uint8_t)found;
+            } else {
+                cur = 0;
+                currentDisappeared = true;
+            }
         }
+        if (cur >= stationsCount()) cur = 0;
+        m_config.setStation(cur);
+        m_config.setStationUrl(stationGet(cur).url);
         m_display.setStationInfo(cur, stationsCount(), stationGet(cur).name, stationGet(cur).qrUrl);
+        if (!m_standby && changed && currentDisappeared) {
+            playStation(cur);
+        }
     }
 
     if (showUi) {
@@ -265,9 +309,12 @@ void RadioApp::runRemoteStationsSync(bool showUi) {
 
 void RadioApp::runRemoteDailySync() {
     if (!WiFi.isConnected()) return;
-    if (strlen(REMOTE_DAILY_URL) < 8) return;
+    const char* url = m_config.dailyUrl();
+    const char* tok = m_config.dailyToken();
+    if (!url || strlen(url) < 8) return;
+    m_lastDailySyncMs = millis();
     bool changed = false;
-    if (m_daily.syncRemote(REMOTE_DAILY_URL, REMOTE_DAILY_TOKEN, &changed) && changed) {
+    if (m_daily.syncRemote(url, tok, &changed) && changed) {
         m_display.markDirty();
     }
 }
@@ -468,9 +515,24 @@ void RadioApp::loop() {
         if (dueInitial || duePeriodic) {
             m_initialRemoteDone = true;
             m_lastRemoteCheckMs = now;
+            m_pendingDailySync = false;
+            m_pendingStandbyStationsSync = false;
             runRemoteStationsSync(false);
             runRemoteDailySync();
             runRemoteOtaCheck(false, false);
+        } else {
+            if (m_pendingStandbyStationsSync) {
+                m_pendingStandbyStationsSync = false;
+                if (m_lastStationsSyncMs == 0 || (now - m_lastStationsSyncMs >= 60000UL)) {
+                    runRemoteStationsSync(false);
+                }
+            }
+            if (m_pendingDailySync) {
+                m_pendingDailySync = false;
+                if (m_lastDailySyncMs == 0 || (now - m_lastDailySyncMs >= 60000UL)) {
+                    runRemoteDailySync();
+                }
+            }
         }
     }
 
@@ -616,9 +678,9 @@ void RadioApp::onInputEvent(InputController::Event ev) {
             ev <= InputController::Event::PresetRecall5) {
             uint8_t id = (uint8_t)ev - (uint8_t)InputController::Event::PresetRecall1;
             Serial.printf("[app] Despertando de standby via Preset %u\n", (unsigned)(id + 1));
-            m_standby = false;
-            m_display.wake();
-            recallPreset(id);
+            if (recallPreset(id)) {
+                m_standby = false;
+            }
             return;
         }
         if (m_display.isNightPowerSave()) {
@@ -658,6 +720,8 @@ void RadioApp::onInputEvent(InputController::Event ev) {
         case InputController::Event::EncoderClick:
             Serial.println("[app] Entrando en standby (reloj, clima, audio en pausa)");
             m_standby = true;
+            m_pendingStandbyStationsSync = true;
+            m_pendingDailySync = true;
             m_weather.forceUpdate();
             m_display.showStandby();
             m_audio.stop();
@@ -811,6 +875,7 @@ void RadioApp::playStation(uint8_t idx) {
 
     const Station& st = stationGet(idx);
     m_config.setStation(idx);
+    m_config.setStationUrl(st.url);
 
     m_display.renderStation(idx, total, st.name, st.qrUrl);
     m_display.setStreamTitle("");
@@ -825,20 +890,49 @@ void RadioApp::savePreset(uint8_t id) {
     if (id >= PRESET_COUNT) return;
     uint8_t curSt = m_config.station();
     if (curSt >= stationsCount()) curSt = 0;
+    const Station& st = stationGet(curSt);
     m_config.setPreset(id, curSt);
+    m_config.setPresetUrl(id, st.url);
     m_config.save();
-    m_display.showPresetSaved(id + 1, stationGet(curSt).name);
+    m_display.showPresetSaved(id + 1, st.name);
     Serial.printf("[preset] Memorizado Preset %u -> emisora %u (%s)\n",
-                  (unsigned)(id + 1), (unsigned)curSt, stationGet(curSt).name);
+                  (unsigned)(id + 1), (unsigned)curSt, st.name);
 }
 
-void RadioApp::recallPreset(uint8_t id) {
-    if (id >= PRESET_COUNT) return;
-    uint8_t stIdx = m_config.preset(id);
-    if (stIdx >= stationsCount()) stIdx = 0;
+bool RadioApp::recallPreset(uint8_t id) {
+    if (id >= PRESET_COUNT) return false;
+
+    const char* savedUrl = m_config.presetUrl(id);
+    int8_t stIdx = -1;
+    if (savedUrl && strlen(savedUrl) > 0) {
+        stIdx = stationsFindByUrl(savedUrl);
+        if (stIdx < 0) {
+            Serial.printf("[preset] Preset %u apunta a emisora oculta/eliminada (%s)\n",
+                          (unsigned)(id + 1), savedUrl);
+            char hdr[20];
+            snprintf(hdr, sizeof(hdr), "MEMORIA P%u", (unsigned)(id + 1));
+            m_display.wake();
+            m_display.showStatusMessage(hdr, "Emisora oculta", "Manten para guardar");
+            delay(1500);
+            if (m_standby) {
+                m_display.showStandby();
+            } else {
+                const Station& cur = stationGet(m_config.station());
+                m_display.renderStation(m_config.station(), stationsCount(), cur.name, cur.qrUrl);
+            }
+            return false;
+        }
+        m_config.setPreset(id, (uint8_t)stIdx);
+    } else {
+        uint8_t legacy = m_config.preset(id);
+        stIdx = (legacy < stationsCount()) ? (int8_t)legacy : 0;
+    }
+
     Serial.printf("[preset] Cargando Preset %u -> emisora %u (%s)\n",
-                  (unsigned)(id + 1), (unsigned)stIdx, stationGet(stIdx).name);
-    playStation(stIdx);
+                  (unsigned)(id + 1), (unsigned)stIdx, stationGet((uint8_t)stIdx).name);
+    m_display.wake();
+    playStation((uint8_t)stIdx);
+    return true;
 }
 
 void RadioApp::syncVolume() {

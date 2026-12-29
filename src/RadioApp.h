@@ -33,6 +33,8 @@ private:
     bool m_manualRescueAp = false;
     bool m_pendingOtaCheck = false;
     bool m_pendingStationsSync = false;
+    bool m_pendingStandbyStationsSync = false;
+    bool m_pendingDailySync = false;
     bool m_initialRemoteDone = false;
 
     char m_lastAudioInfo[128] = {0};
@@ -49,6 +51,8 @@ private:
     uint32_t m_lastWifiAttemptMs = 0;
     uint32_t m_lastRoamScanMs = 0;
     uint32_t m_lastRemoteCheckMs = 0;
+    uint32_t m_lastStationsSyncMs = 0;
+    uint32_t m_lastDailySyncMs = 0;
     uint8_t  m_weakWifiCount = 0;
 
     void connectBestWifi();
@@ -68,6 +72,6 @@ private:
     void changeStation(int8_t delta);
     void playStation(uint8_t idx);
     void savePreset(uint8_t id);
-    void recallPreset(uint8_t id);
+    bool recallPreset(uint8_t id);
     void syncVolume();
 };

@@ -2,10 +2,12 @@
 
 #include "../../include/config.h"
 
-const char ConfigStorage::NVS_NAMESPACE[]   = "radio";
-const char ConfigStorage::KEY_STATION[]     = "station";
-const char ConfigStorage::KEY_VOLUME[]      = "volume";
-const char ConfigStorage::KEY_PRESETS[]     = "presets";
+const char ConfigStorage::NVS_NAMESPACE[]         = "radio";
+const char ConfigStorage::KEY_STATION[]           = "station";
+const char ConfigStorage::KEY_STATION_URL[]       = "st_url";
+const char ConfigStorage::KEY_VOLUME[]            = "volume";
+const char ConfigStorage::KEY_PRESETS[]           = "presets";
+const char ConfigStorage::KEY_PRESET_URL_PREFIX[] = "preset_u";
 const char ConfigStorage::KEY_WIFI_SSID[]   = "wifi_ssid";
 const char ConfigStorage::KEY_WIFI_PASS[]   = "wifi_pass";
 const char ConfigStorage::KEY_OTA_PENDING[]  = "ota_pend";
@@ -18,6 +20,8 @@ const char ConfigStorage::KEY_PRIV2_ST_NAME[] = "priv2_name";
 const char ConfigStorage::KEY_PRIV2_ST_URL[]  = "priv2_url";
 const char ConfigStorage::KEY_PRIV2_ST_TRIM[] = "priv2_trim";
 const char ConfigStorage::KEY_PRIV2_ST_QR[]   = "priv2_qr";
+const char ConfigStorage::KEY_DAILY_URL[]     = "daily_url";
+const char ConfigStorage::KEY_DAILY_TOKEN[]   = "daily_tok";
 
 void ConfigStorage::begin() {
     m_prefs.begin(NVS_NAMESPACE, false);
@@ -27,6 +31,7 @@ void ConfigStorage::begin() {
         m_prefs.putUChar(KEY_STATION, 0);
     }
     m_station = m_prefs.getUChar(KEY_STATION, DEFAULT_STATION);
+    m_stationUrl = m_prefs.getString(KEY_STATION_URL, "");
     m_volume  = m_prefs.getUChar(KEY_VOLUME, DEFAULT_VOLUME);
     if (m_station >= STATION_COUNT_MAX) m_station = DEFAULT_STATION;
     if (m_volume  > VOLUME_STEPS)       m_volume  = VOLUME_STEPS;
@@ -44,6 +49,14 @@ void ConfigStorage::begin() {
             }
         }
     }
+
+    for (uint8_t i = 0; i < NUM_PRESETS; i++) {
+        char key[16];
+        snprintf(key, sizeof(key), "%s%u", KEY_PRESET_URL_PREFIX, (unsigned)i);
+        m_presetUrls[i] = m_prefs.getString(key, "");
+        m_presetUrlDirty[i] = false;
+    }
+    m_stationUrlDirty = false;
 
     // Cargar credenciales WiFi desde NVS
     m_wifiSsid = m_prefs.getString(KEY_WIFI_SSID, "");
@@ -100,6 +113,20 @@ void ConfigStorage::begin() {
             m_prefs.putString(KEY_PRIV2_ST_QR, m_privSt2Qr);
             Serial.printf("[cfg] Emisora privada 2 guardada en NVS: %s (qr=%s)\n",
                           m_privSt2Name.c_str(), m_privSt2Qr.length() > 0 ? "si" : "no");
+        }
+    }
+
+    // Cargar configuracion de daily.json desde NVS y sembrarla desde secrets.h
+    m_dailyUrl   = m_prefs.getString(KEY_DAILY_URL, "");
+    m_dailyToken = m_prefs.getString(KEY_DAILY_TOKEN, "");
+    if (strlen(REMOTE_DAILY_URL) >= 8) {
+        if (m_dailyUrl != REMOTE_DAILY_URL || m_dailyToken != REMOTE_DAILY_TOKEN) {
+            m_dailyUrl   = REMOTE_DAILY_URL;
+            m_dailyToken = REMOTE_DAILY_TOKEN;
+            m_prefs.putString(KEY_DAILY_URL, m_dailyUrl);
+            m_prefs.putString(KEY_DAILY_TOKEN, m_dailyToken);
+            Serial.printf("[cfg] Configuracion daily.json guardada en NVS (token=%s)\n",
+                          m_dailyToken.length() > 0 ? "si" : "no");
         }
     }
 
@@ -163,6 +190,15 @@ void ConfigStorage::setStation(uint8_t idx) {
     m_dirtySince = millis();
 }
 
+void ConfigStorage::setStationUrl(const char* url) {
+    String next = url ? String(url) : String("");
+    if (next == m_stationUrl) return;
+    m_stationUrl = next;
+    m_stationUrlDirty = true;
+    m_dirty = true;
+    m_dirtySince = millis();
+}
+
 void ConfigStorage::setVolume(uint8_t vol) {
     if (vol > VOLUME_STEPS) return;
     if (vol == m_volume) return;
@@ -180,6 +216,16 @@ void ConfigStorage::setPreset(uint8_t idx, uint8_t stationIdx) {
     m_dirtySince = millis();
 }
 
+void ConfigStorage::setPresetUrl(uint8_t idx, const char* url) {
+    if (idx >= NUM_PRESETS) return;
+    String next = url ? String(url) : String("");
+    if (next == m_presetUrls[idx]) return;
+    m_presetUrls[idx] = next;
+    m_presetUrlDirty[idx] = true;
+    m_dirty = true;
+    m_dirtySince = millis();
+}
+
 void ConfigStorage::update() {
     if (!m_dirty) return;
     if (millis() - m_dirtySince < WRITE_DELAY_MS) return;
@@ -189,7 +235,19 @@ void ConfigStorage::update() {
 void ConfigStorage::save() {
     if (!m_dirty) return;
     m_prefs.putUChar(KEY_STATION, m_station);
+    if (m_stationUrlDirty) {
+        m_prefs.putString(KEY_STATION_URL, m_stationUrl);
+        m_stationUrlDirty = false;
+    }
     m_prefs.putUChar(KEY_VOLUME, m_volume);
     m_prefs.putBytes(KEY_PRESETS, m_presets, sizeof(m_presets));
+    for (uint8_t i = 0; i < NUM_PRESETS; i++) {
+        if (m_presetUrlDirty[i]) {
+            char key[16];
+            snprintf(key, sizeof(key), "%s%u", KEY_PRESET_URL_PREFIX, (unsigned)i);
+            m_prefs.putString(key, m_presetUrls[i]);
+            m_presetUrlDirty[i] = false;
+        }
+    }
     m_dirty = false;
 }

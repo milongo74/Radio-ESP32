@@ -112,6 +112,7 @@ bool parseAndApplyJson(const String& payload, bool* changedOut) {
     uint8_t count = 0;
 
     for (JsonObject obj : arr) {
+        if (obj["hidden"] | false) continue;
         if (count >= STATION_COUNT_MAX) break;
         const char* name = obj["name"] | "";
         const char* url  = obj["url"]  | "";
@@ -230,6 +231,16 @@ const Station& stationGet(uint8_t idx) {
     }
     if (idx >= s_stationCount) idx = 0;
     return s_stations[idx];
+}
+
+int8_t stationsFindByUrl(const char* url) {
+    if (!url || strlen(url) == 0) return -1;
+    for (uint8_t i = 0; i < s_stationCount; ++i) {
+        if (strcmp(s_stations[i].url, url) == 0) {
+            return (int8_t)i;
+        }
+    }
+    return -1;
 }
 
 bool stationsLoadedFromFs() {

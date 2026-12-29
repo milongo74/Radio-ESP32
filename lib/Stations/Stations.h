@@ -20,6 +20,7 @@ void stationsSetPrivate(const char* name, const char* url, int8_t trimDb = 0, co
 void stationsBegin();
 uint8_t stationsCount();
 const Station& stationGet(uint8_t idx);
+int8_t stationsFindByUrl(const char* url);
 bool stationsLoadedFromFs();
 
 // Descarga y actualiza stations.json desde URL HTTPS; devuelve true si hubo cambios válidos
