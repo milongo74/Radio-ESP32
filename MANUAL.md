@@ -1,6 +1,6 @@
-# Manual de Instrucciones — Radio Wi-Fi
+# La radio de la abuela
 
-Guía rápida de uso para el día a día.
+### Manual rápido de instrucciones
 
 ---
 
