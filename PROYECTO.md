@@ -302,6 +302,16 @@ Para mantener la privacidad de eventos/cumpleaños sin comprometer el Pull OTA d
 - **QR persistente en OLED SH1106 (`DisplayManager` + `ricmoo/QRCode@^0.0.1`):** Cuando la emisora activa incluye `qrUrl`, el modo reproducción muestra siempre en la mitad izquierda (`64×64` px) un **QR Versión 2 (`25×25` módulos a `2×2` px/módulo + marco blanco de 7 px y *pixel-shift* suave de ±2 px cada 2 min)** con contraste alto para enfoque rápido, y en la mitad derecha (`62×64` px) el índice, nombre de emisora y título ICY en *marquee* (o `"Escanea QR / para elegir"` en reposo).
 - **Webapp móvil asociada (LXC `radio-abuela`):** Al escanear el QR se abre la webapp móvil *"La radio de la abuela"* (`/P/<TOKEN>/`, HTTPS vía Tailscale Funnel) conectada a Music Assistant, con pestaña **Radio a la carta** (música bajo demanda con `radio_mode`, hasta 15 resultados ampliables con *"Buscar más"*, control de cola y auto-limpieza tras 20 min sin oyentes) y pestaña **Radio Abuela** (añadir temas a `Abuela - golden.m3u` con detección de duplicados y opción de encolar siguiente). Validado en vivo tras flasheo OTA.
 
+### P25 — Rediseño UI retro cálido («Postal Vintage») y PWA instalable en la webapp móvil [IMPLEMENTADO Y VALIDADO — 29/12/2026]
+- **Rediseño visual «Postal Vintage» (`/opt/radio-abuela/radio_pedir.py` en LXC `radio-abuela`):**
+  - Sustituido el modo oscuro genérico por una estética cálida retro sobre papel lino (`#F1E9DC`), tarjetas algodón (`#FCF9F3`), botones táctiles con relieve suave y tipografía editorial (`Cormorant Garamond` + `Plus Jakarta Sans`).
+  - Encabezado personalizado con retrato extraído en marco tipo *Polaroid* (`/opt/radio-abuela/retrato_madre.jpg`, servido vía `retrato.jpg?v=1` con caché de 7 días), etiqueta **«Vilariño Studios»**, título **«La radio de la abuela»** sin icono de radio y subtítulo *«Que la música no pare»*.
+  - Paleta cromática vintage diferenciada para las 3 pestañas: **A la carta** (terracota `#B44B3A`), **Radio Abuela** (mostaza `#C48422`) y **Eventos** (verde bosque `#466E53`), incluyendo formulario de recordatorios (`daily.json`), resultados, modales y avisos *toast*.
+- **PWA instalable con actualizaciones automáticas:**
+  - Añadidos `manifest.webmanifest` (`name`/`short_name`: *"La radio de la abuela"*, `display: standalone`, `scope`/`start_url: "./"`, fondo lino `#F1E9DC`), etiquetas iOS (`apple-touch-icon`, `apple-mobile-web-app-capable`) e icono de radio retro cálido en `180×180`, `192×192` y `512×512` (`icon-*.png` con margen seguro *maskable*).
+  - Service Worker `sw.js` en modo solo red (`skipWaiting` + `clients.claim`, sin cachear HTML ni `/api/*`) para que cualquier cambio en la interfaz o funciones se propague automáticamente al reabrir la app sin reinstalar.
+  - Botón discreto de instalación al pie (*«Instalar "La radio de la abuela" en este móvil»*) con soporte nativo `beforeinstallprompt` en Android y guía modal en iOS Safari, oculto automáticamente cuando se ejecuta ya instalada. Validado en vivo por HTTPS (`200 OK` en todos los recursos).
+
 ---
 
 ## Próximos pasos planificados
