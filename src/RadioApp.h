@@ -54,6 +54,7 @@ private:
     uint32_t m_lastStationsSyncMs = 0;
     uint32_t m_lastDailySyncMs = 0;
     uint8_t  m_weakWifiCount = 0;
+    uint8_t  m_wifiFallbackIdx = 0;
 
     void connectBestWifi();
     void roamIfBetterAp();

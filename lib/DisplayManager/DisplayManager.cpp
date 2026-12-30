@@ -733,40 +733,28 @@ void DisplayManager::drawStandbyDaily(const struct tm& ti, int8_t dx, int8_t dy,
     m_disp.drawUTF8((128 - hw) / 2 + dx, 11 + dy, hdr);
     m_disp.drawHLine(8 + dx, 14 + dy, 112);
 
+    // Área útil segura (márgenes respecto a cabecera, bordes y flechas laterales con pixel-shift)
+    const int16_t centerX   = 64 + dx;
+    const int16_t safeMaxW  = 108;
+    const int16_t bodyTop   = 18 + dy;
+    const int16_t bodyBot   = 60 + dy;
+
     DailyCardData card;
     bool ok = (m_daily && m_daily->getCardForTurn(ti, m_dailyTurn, card));
     if (!ok || !card.valid) {
-        m_disp.setFont(u8g2_font_6x12_tf);
-        const char* msg = "Sin contenido hoy";
-        m_disp.drawUTF8((128 - m_disp.getUTF8Width(msg)) / 2 + dx, 40 + dy, msg);
+        drawAutoFitCenteredText("Sin contenido hoy", centerX, bodyTop, bodyBot, safeMaxW, 2, false);
     } else if (card.isEvent) {
-        // Evento / Cumpleaños: título en marco hueco anti-burn-in + nota debajo
-        if (card.text[0] != '\0') {
-            m_disp.drawRFrame(8 + dx, 18 + dy, 112, 17, 3);
-            m_disp.setFont(u8g2_font_6x12_tf);
-            int16_t tw = m_disp.getUTF8Width(card.title);
-            if (tw > 106) {
-                m_disp.setFont(u8g2_font_6x10_tf);
-                tw = m_disp.getUTF8Width(card.title);
-            }
-            m_disp.drawUTF8(64 - tw / 2 + dx, 30 + dy, card.title);
-
-            m_disp.setFont(u8g2_font_6x10_tf);
-            drawWrappedUtf8Lines(card.text, 64 + dx, 47 + dy, 12, 108, 2);
+        // Sin recuadro: texto centrado, multilínea y tamaño automático maximizando legibilidad
+        if (card.title[0] != '\0' && card.text[0] != '\0') {
+            drawAutoFitCenteredText(card.title, centerX, bodyTop, 38 + dy, safeMaxW, 2, true);
+            drawAutoFitCenteredText(card.text,  centerX, 40 + dy, bodyBot, safeMaxW, 2, false);
         } else {
-            m_disp.drawRFrame(8 + dx, 24 + dy, 112, 24, 3);
-            m_disp.setFont(u8g2_font_7x14B_tf);
-            int16_t tw = m_disp.getUTF8Width(card.title);
-            if (tw > 106) {
-                m_disp.setFont(u8g2_font_6x12_tf);
-                tw = m_disp.getUTF8Width(card.title);
-            }
-            m_disp.drawUTF8(64 - tw / 2 + dx, 40 + dy, card.title);
+            const char* msg = (card.title[0] != '\0') ? card.title : card.text;
+            drawAutoFitCenteredText(msg, centerX, bodyTop, bodyBot, safeMaxW, 3, true);
         }
     } else {
-        // Refrán o efeméride: hasta 3 líneas centradas UTF-8 con ancho seguro 110 px
-        m_disp.setFont(u8g2_font_6x12_tf);
-        drawWrappedUtf8Lines(card.text, 64 + dx, 29 + dy, 14, 110, 3);
+        // Refrán o efeméride: centrado, multilínea y tamaño automático
+        drawAutoFitCenteredText(card.text, centerX, bodyTop, bodyBot, safeMaxW, 4, false);
     }
 
     // Flechas laterales en zona MEDIA-INFERIOR (Y=42)
@@ -1220,6 +1208,147 @@ void DisplayManager::drawWrappedUtf8Lines(const char* text, int16_t centerX, int
         if (x < 4) x = 4;
         m_disp.drawUTF8(x, startY + yOffset + i * lineH, lines[i]);
     }
+}
+
+void DisplayManager::drawAutoFitCenteredText(const char* text, int16_t centerX, int16_t topY,
+                                             int16_t bottomY, int16_t maxW, uint8_t maxLines,
+                                             bool heroBold) {
+    if (!text || text[0] == '\0' || maxLines == 0) return;
+    if (maxLines > 4) maxLines = 4;
+
+    const int16_t boxH = bottomY - topY;
+    if (boxH <= 0) return;
+
+    struct FontSpec {
+        const uint8_t* font;
+        int16_t extraGap;
+    };
+
+    static const FontSpec kHeroFonts[] = {
+        { u8g2_font_helvB18_tf, 2 },
+        { u8g2_font_helvB14_tf, 2 },
+        { u8g2_font_helvB12_tf, 2 },
+        { u8g2_font_helvB10_tf, 2 },
+        { u8g2_font_6x12_tf,    1 },
+        { u8g2_font_6x10_tf,    0 },
+    };
+    static const FontSpec kBodyFonts[] = {
+        { u8g2_font_helvB12_tf, 2 },
+        { u8g2_font_helvB10_tf, 2 },
+        { u8g2_font_6x12_tf,    1 },
+        { u8g2_font_6x10_tf,    0 },
+    };
+
+    const FontSpec* fonts = heroBold ? kHeroFonts : kBodyFonts;
+    const size_t fontCount = heroBold ? (sizeof(kHeroFonts) / sizeof(kHeroFonts[0]))
+                                      : (sizeof(kBodyFonts) / sizeof(kBodyFonts[0]));
+
+    char lines[4][80];
+
+    auto wrapForCurrentFont = [&](uint8_t& outLines) -> bool {
+        outLines = 0;
+        // 1. Si cabe en una sola línea, listo
+        if (m_disp.getUTF8Width(text) <= maxW) {
+            strncpy(lines[0], text, sizeof(lines[0]) - 1);
+            lines[0][sizeof(lines[0]) - 1] = '\0';
+            outLines = 1;
+            return true;
+        }
+        if (maxLines == 1) return false;
+
+        // 2. Intentar división balanceada en 2 líneas minimizando max(w1, w2)
+        {
+            size_t len = strlen(text);
+            int16_t bestMaxW = 32767;
+            int bestSplit = -1;
+            for (size_t i = 0; i < len; ++i) {
+                if (text[i] != ' ') continue;
+                char l1[80], l2[80];
+                size_t len1 = (i < sizeof(l1) - 1) ? i : (sizeof(l1) - 1);
+                memcpy(l1, text, len1);
+                l1[len1] = '\0';
+                strncpy(l2, text + i + 1, sizeof(l2) - 1);
+                l2[sizeof(l2) - 1] = '\0';
+
+                int16_t w1 = m_disp.getUTF8Width(l1);
+                int16_t w2 = m_disp.getUTF8Width(l2);
+                int16_t mx = (w1 > w2) ? w1 : w2;
+                if (mx < bestMaxW) {
+                    bestMaxW = mx;
+                    bestSplit = (int)i;
+                }
+            }
+            if (bestSplit > 0 && bestMaxW <= maxW) {
+                size_t len1 = ((size_t)bestSplit < sizeof(lines[0]) - 1) ? (size_t)bestSplit
+                                                                         : (sizeof(lines[0]) - 1);
+                memcpy(lines[0], text, len1);
+                lines[0][len1] = '\0';
+                strncpy(lines[1], text + bestSplit + 1, sizeof(lines[1]) - 1);
+                lines[1][sizeof(lines[1]) - 1] = '\0';
+                outLines = 2;
+                return true;
+            }
+        }
+
+        // 3. Ajuste greedy por palabras hasta maxLines (rechaza si alguna palabra no cabe)
+        char src[128];
+        strncpy(src, text, sizeof(src) - 1);
+        src[sizeof(src) - 1] = '\0';
+
+        char* tok = strtok(src, " ");
+        while (tok != nullptr) {
+            if (m_disp.getUTF8Width(tok) > maxW) {
+                return false;
+            }
+            if (outLines == 0) {
+                strncpy(lines[0], tok, sizeof(lines[0]) - 1);
+                lines[0][sizeof(lines[0]) - 1] = '\0';
+                outLines = 1;
+            } else {
+                char cand[80];
+                snprintf(cand, sizeof(cand), "%s %s", lines[outLines - 1], tok);
+                if (m_disp.getUTF8Width(cand) <= maxW) {
+                    strncpy(lines[outLines - 1], cand, sizeof(lines[0]) - 1);
+                    lines[outLines - 1][sizeof(lines[0]) - 1] = '\0';
+                } else if (outLines < maxLines) {
+                    strncpy(lines[outLines], tok, sizeof(lines[0]) - 1);
+                    lines[outLines][sizeof(lines[0]) - 1] = '\0';
+                    outLines++;
+                } else {
+                    return false;
+                }
+            }
+            tok = strtok(nullptr, " ");
+        }
+        return (outLines > 0);
+    };
+
+    for (size_t fi = 0; fi < fontCount; ++fi) {
+        m_disp.setFont(fonts[fi].font);
+        int16_t asc  = m_disp.getAscent();
+        int16_t desc = -m_disp.getDescent();
+        if (desc < 0) desc = 0;
+        int16_t lineH = asc + desc + fonts[fi].extraGap;
+
+        uint8_t nLines = 0;
+        if (!wrapForCurrentFont(nLines)) continue;
+
+        int16_t totalH = asc + (int16_t)(nLines - 1) * lineH + desc;
+        if (totalH > boxH) continue;
+
+        int16_t firstBaselineY = topY + (boxH - totalH) / 2 + asc;
+        for (uint8_t i = 0; i < nLines; ++i) {
+            int16_t lw = m_disp.getUTF8Width(lines[i]);
+            int16_t x = centerX - lw / 2;
+            m_disp.drawUTF8(x, firstBaselineY + (int16_t)i * lineH, lines[i]);
+        }
+        return;
+    }
+
+    // Respaldo último recurso con la fuente más pequeña
+    m_disp.setFont(u8g2_font_6x10_tf);
+    int16_t asc = m_disp.getAscent();
+    drawWrappedUtf8Lines(text, centerX, topY + asc, 10, maxW, maxLines);
 }
 
 // =========================================================================

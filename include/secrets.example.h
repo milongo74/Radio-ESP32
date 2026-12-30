@@ -5,6 +5,10 @@
 #define WIFI_SSID "TU_RED_WIFI"
 #define WIFI_PASS "TU_PASSWORD"
 
+// Opcional: segunda red WiFi (persistida en NVS; la radio conecta automaticamente a la que este disponible)
+// #define WIFI_SSID2 "TU_SEGUNDA_RED_WIFI"
+// #define WIFI_PASS2 "TU_SEGUNDO_PASSWORD"
+
 // Opcional: repositorio privado en GitHub para daily.json (refranes, efemerides y eventos)
 // Fine-grained PAT con permiso unicamente Contents: Read-only sobre ese repositorio:
 // #define REMOTE_DAILY_URL   "https://raw.githubusercontent.com/milongo74/Radio-ESP32-data/main/daily.json"

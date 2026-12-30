@@ -7,6 +7,13 @@
 #include "secrets.example.h"
 #endif
 
+#ifndef WIFI_SSID2
+#define WIFI_SSID2 ""
+#endif
+#ifndef WIFI_PASS2
+#define WIFI_PASS2 ""
+#endif
+
 // ---- I2S (MAX98357A) ----
 #define PIN_I2S_BCLK 4
 #define PIN_I2S_LRC  5

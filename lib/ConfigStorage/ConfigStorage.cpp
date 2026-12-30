@@ -10,6 +10,8 @@ const char ConfigStorage::KEY_PRESETS[]           = "presets";
 const char ConfigStorage::KEY_PRESET_URL_PREFIX[] = "preset_u";
 const char ConfigStorage::KEY_WIFI_SSID[]   = "wifi_ssid";
 const char ConfigStorage::KEY_WIFI_PASS[]   = "wifi_pass";
+const char ConfigStorage::KEY_WIFI2_SSID[]  = "wifi2_ssid";
+const char ConfigStorage::KEY_WIFI2_PASS[]  = "wifi2_pass";
 const char ConfigStorage::KEY_OTA_PENDING[]  = "ota_pend";
 const char ConfigStorage::KEY_OTA_FAILS[]    = "ota_fails";
 const char ConfigStorage::KEY_PRIV_ST_NAME[]  = "priv_st_name";
@@ -70,6 +72,20 @@ void ConfigStorage::begin() {
         m_prefs.putString(KEY_WIFI_SSID, m_wifiSsid);
         m_prefs.putString(KEY_WIFI_PASS, m_wifiPass);
         Serial.printf("[cfg] Credenciales WiFi iniciales guardadas en NVS (SSID: %s)\n", m_wifiSsid.c_str());
+    }
+
+    // Cargar red WiFi secundaria desde NVS y sembrarla/actualizarla desde secrets.h
+    // (así sobrevive a futuros firmwares compilados en GitHub Actions sin secrets.h)
+    m_wifi2Ssid = m_prefs.getString(KEY_WIFI2_SSID, "");
+    m_wifi2Pass = m_prefs.getString(KEY_WIFI2_PASS, "");
+    if (strlen(WIFI_SSID2) > 0 && strcmp(WIFI_SSID2, "TU_SEGUNDA_RED_WIFI") != 0) {
+        if (m_wifi2Ssid != WIFI_SSID2 || m_wifi2Pass != WIFI_PASS2) {
+            m_wifi2Ssid = WIFI_SSID2;
+            m_wifi2Pass = WIFI_PASS2;
+            m_prefs.putString(KEY_WIFI2_SSID, m_wifi2Ssid);
+            m_prefs.putString(KEY_WIFI2_PASS, m_wifi2Pass);
+            Serial.printf("[cfg] Credenciales WiFi secundarias guardadas en NVS (SSID: %s)\n", m_wifi2Ssid.c_str());
+        }
     }
 
     // Cargar emisora privada 1 desde NVS y actualizarla si el firmware compilado trae una en secrets.h
@@ -141,6 +157,16 @@ const char* ConfigStorage::wifiSsid() const {
 const char* ConfigStorage::wifiPass() const {
     if (m_wifiSsid.length() > 0) return m_wifiPass.c_str();
     return WIFI_PASS;
+}
+
+const char* ConfigStorage::wifiSsid2() const {
+    if (m_wifi2Ssid.length() > 0) return m_wifi2Ssid.c_str();
+    return WIFI_SSID2;
+}
+
+const char* ConfigStorage::wifiPass2() const {
+    if (m_wifi2Ssid.length() > 0) return m_wifi2Pass.c_str();
+    return WIFI_PASS2;
 }
 
 void ConfigStorage::setWifiCredentials(const String& ssid, const String& pass) {

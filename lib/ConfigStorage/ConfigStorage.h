@@ -27,7 +27,10 @@ public:
     // Credenciales WiFi persistidas en NVS (fallback a secrets.h)
     const char* wifiSsid() const;
     const char* wifiPass() const;
+    const char* wifiSsid2() const;
+    const char* wifiPass2() const;
     bool hasCustomWifi() const { return m_wifiSsid.length() > 0; }
+    bool hasWifi2() const { return strlen(wifiSsid2()) > 0; }
     void setWifiCredentials(const String& ssid, const String& pass);
     void clearWifiCredentials();
 
@@ -64,6 +67,8 @@ private:
     static const char KEY_PRESET_URL_PREFIX[];
     static const char KEY_WIFI_SSID[];
     static const char KEY_WIFI_PASS[];
+    static const char KEY_WIFI2_SSID[];
+    static const char KEY_WIFI2_PASS[];
     static const char KEY_OTA_PENDING[];
     static const char KEY_OTA_FAILS[];
     static const char KEY_PRIV_ST_NAME[];
@@ -88,6 +93,8 @@ private:
 
     String m_wifiSsid;
     String m_wifiPass;
+    String m_wifi2Ssid;
+    String m_wifi2Pass;
     String m_privStName;
     String m_privStUrl;
     String m_privStQr;

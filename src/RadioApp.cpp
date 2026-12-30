@@ -85,9 +85,29 @@ void RadioApp::setup() {
 }
 
 void RadioApp::connectBestWifi() {
-    const char* ssid = m_config.wifiSsid();
-    const char* pass = m_config.wifiPass();
-    if (!ssid || strlen(ssid) == 0 || strcmp(ssid, "TU_RED_WIFI") == 0) {
+    struct WifiCred {
+        const char* ssid;
+        const char* pass;
+    };
+    WifiCred creds[2];
+    uint8_t credCount = 0;
+
+    auto isValidSsid = [](const char* s) -> bool {
+        return s && strlen(s) > 0 && strcmp(s, "TU_RED_WIFI") != 0 && strcmp(s, "TU_SEGUNDA_RED_WIFI") != 0;
+    };
+
+    const char* ssid1 = m_config.wifiSsid();
+    const char* pass1 = m_config.wifiPass();
+    if (isValidSsid(ssid1)) {
+        creds[credCount++] = { ssid1, pass1 };
+    }
+    const char* ssid2 = m_config.wifiSsid2();
+    const char* pass2 = m_config.wifiPass2();
+    if (isValidSsid(ssid2) && (credCount == 0 || strcmp(ssid2, creds[0].ssid) != 0)) {
+        creds[credCount++] = { ssid2, pass2 };
+    }
+
+    if (credCount == 0) {
         Serial.println("[wifi] Sin credenciales WiFi configuradas; abriendo portal de rescate");
         m_lastWifiAttemptMs = millis();
         enterRescueAp(false);
@@ -97,24 +117,41 @@ void RadioApp::connectBestWifi() {
     WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
     WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
 
-    Serial.printf("[wifi] Escaneando nodos de '%s' para elegir mejor BSSID...\n", ssid);
+    if (credCount == 1) {
+        Serial.printf("[wifi] Escaneando nodos de '%s' para elegir mejor BSSID...\n", creds[0].ssid);
+    } else {
+        Serial.printf("[wifi] Escaneando redes conocidas ('%s', '%s') para elegir mejor BSSID...\n",
+                      creds[0].ssid, creds[1].ssid);
+    }
+
     int n = WiFi.scanNetworks(false, false, false, 220);
     int bestIdx = -1;
+    int bestCred = -1;
     int bestRssi = -1000;
     uint8_t bestBssid[6] = {0};
     int32_t bestCh = 0;
 
     for (int i = 0; i < n; ++i) {
-        if (WiFi.SSID(i) == ssid) {
+        String foundSsid = WiFi.SSID(i);
+        int matchedCred = -1;
+        for (uint8_t c = 0; c < credCount; ++c) {
+            if (foundSsid == creds[c].ssid) {
+                matchedCred = (int)c;
+                break;
+            }
+        }
+        if (matchedCred >= 0) {
             int rssi = WiFi.RSSI(i);
             const uint8_t* bssid = WiFi.BSSID(i);
             int32_t ch = WiFi.channel(i);
             if (bssid) {
-                Serial.printf("[wifi]   candidato %d: BSSID=%02X:%02X:%02X:%02X:%02X:%02X ch=%d rssi=%d dBm\n",
-                              i, bssid[0], bssid[1], bssid[2], bssid[3], bssid[4], bssid[5], (int)ch, rssi);
+                Serial.printf("[wifi]   candidato %d (%s): BSSID=%02X:%02X:%02X:%02X:%02X:%02X ch=%d rssi=%d dBm\n",
+                              i, creds[matchedCred].ssid,
+                              bssid[0], bssid[1], bssid[2], bssid[3], bssid[4], bssid[5], (int)ch, rssi);
                 if (rssi > bestRssi) {
                     bestRssi = rssi;
                     bestIdx = i;
+                    bestCred = matchedCred;
                     bestCh = ch;
                     memcpy(bestBssid, bssid, 6);
                 }
@@ -123,22 +160,36 @@ void RadioApp::connectBestWifi() {
     }
     WiFi.scanDelete();
 
-    if (bestIdx >= 0) {
-        Serial.printf("[wifi] Conectando fijando mejor BSSID=%02X:%02X:%02X:%02X:%02X:%02X ch=%d (%d dBm)\n",
+    if (bestIdx >= 0 && bestCred >= 0) {
+        Serial.printf("[wifi] Conectando a '%s' fijando mejor BSSID=%02X:%02X:%02X:%02X:%02X:%02X ch=%d (%d dBm)\n",
+                      creds[bestCred].ssid,
                       bestBssid[0], bestBssid[1], bestBssid[2], bestBssid[3], bestBssid[4], bestBssid[5],
                       (int)bestCh, bestRssi);
-        WiFi.begin(ssid, pass, bestCh, bestBssid, true);
+        WiFi.begin(creds[bestCred].ssid, creds[bestCred].pass, bestCh, bestBssid, true);
     } else {
-        Serial.println("[wifi] No se encontro BSSID especifico en escaneo rapido, usando WiFi.begin general");
-        WiFi.begin(ssid, pass);
+        uint8_t idx = m_wifiFallbackIdx % credCount;
+        m_wifiFallbackIdx = (idx + 1) % credCount;
+        Serial.printf("[wifi] No se encontro BSSID especifico en escaneo rapido, usando WiFi.begin('%s')\n",
+                      creds[idx].ssid);
+        WiFi.begin(creds[idx].ssid, creds[idx].pass);
     }
     m_lastWifiAttemptMs = millis();
 }
 
 void RadioApp::roamIfBetterAp() {
     if (!WiFi.isConnected() || m_webPortal.isRescueApActive()) return;
-    const char* ssid = m_config.wifiSsid();
-    const char* pass = m_config.wifiPass();
+    String curSsid = WiFi.SSID();
+    const char* ssid = nullptr;
+    const char* pass = nullptr;
+    if (curSsid == m_config.wifiSsid()) {
+        ssid = m_config.wifiSsid();
+        pass = m_config.wifiPass();
+    } else if (m_config.hasWifi2() && curSsid == m_config.wifiSsid2()) {
+        ssid = m_config.wifiSsid2();
+        pass = m_config.wifiPass2();
+    } else {
+        return;
+    }
 
     int curRssi = WiFi.RSSI();
     uint8_t* curBssidPtr = WiFi.BSSID();
@@ -470,11 +521,23 @@ void RadioApp::loop() {
                 delay(50);
                 connectBestWifi();
             } else {
-                // En modo AP+STA reintentar silenciosamente sin tumbar el AP
-                const char* ssid = m_config.wifiSsid();
-                const char* pass = m_config.wifiPass();
-                if (ssid && strlen(ssid) > 0 && strcmp(ssid, "TU_RED_WIFI") != 0) {
-                    WiFi.begin(ssid, pass);
+                // En modo AP+STA reintentar silenciosamente sin tumbar el AP (alternando red primaria/secundaria)
+                const char* s1 = m_config.wifiSsid();
+                const char* p1 = m_config.wifiPass();
+                const char* s2 = m_config.wifiSsid2();
+                const char* p2 = m_config.wifiPass2();
+                bool ok1 = s1 && strlen(s1) > 0 && strcmp(s1, "TU_RED_WIFI") != 0;
+                bool ok2 = s2 && strlen(s2) > 0 && strcmp(s2, "TU_SEGUNDA_RED_WIFI") != 0 && (!ok1 || strcmp(s1, s2) != 0);
+                if (ok1 && ok2) {
+                    if ((m_wifiFallbackIdx++ & 1) == 0) {
+                        WiFi.begin(s1, p1);
+                    } else {
+                        WiFi.begin(s2, p2);
+                    }
+                } else if (ok1) {
+                    WiFi.begin(s1, p1);
+                } else if (ok2) {
+                    WiFi.begin(s2, p2);
                 }
             }
         }

@@ -6,6 +6,8 @@ __pycache__/
 node_modules/
 *.log
 
-# Credenciales privadas
+# Credenciales y datos privados
 include/secrets.h
 secrets.h
+daily.json
+scripts/u8g2_fonts_cache.json

@@ -149,4 +149,6 @@ private:
     void drawWeatherIcon12(int16_t x, int16_t y, uint8_t condition, bool isNight);
     void drawWrappedUtf8Lines(const char* text, int16_t centerX, int16_t startY, int16_t lineH,
                               int16_t maxW, uint8_t maxLines);
+    void drawAutoFitCenteredText(const char* text, int16_t centerX, int16_t topY, int16_t bottomY,
+                                 int16_t maxW, uint8_t maxLines, bool heroBold);
 };
